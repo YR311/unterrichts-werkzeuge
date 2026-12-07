@@ -1,0 +1,755 @@
+<!doctype html>
+<!--
+  Reihe 02, BGY 25c/d, Modellstufe 1. Teilchenkette als Unterstützung
+  (fehlendes Slinky), gekoppelte Pendel als Rückfallebene für den Versuch.
+  Die Richtungswahl verrät keine Wellenart, die Energiebalken werden erst
+  nach der Vorhersage eingeblendet. Eigenständig und offline lauffähig.
+-->
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Teilchenkette und zwei Pendel</title>
+<style>
+  :root {
+    color-scheme: light;
+    --papier: #f0f3f1;
+    --weiss: #fff;
+    --schrift: #162e2c;
+    --leise: #4a605d;
+    --linie: #c9d6d2;
+    --akzent: #005e55;
+    --auswahl: #e0f0eb;
+    --bernstein: #984218;
+    --fokus: #1c6eae;
+    --radius: 18px;
+    font: 16px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif;
+  }
+
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  body { margin: 0; color: var(--schrift); background: var(--papier); }
+  .rahmen { max-width: 1680px; margin: auto; padding: 20px clamp(16px, 3.3vw, 54px) 28px; }
+  .kopf {
+    display: flex; align-items: center; justify-content: space-between;
+    gap: 12px; padding-bottom: 16px; border-bottom: 1px solid var(--linie);
+  }
+
+  button {
+    display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+    min-height: 44px; padding: 8px 13px; font: inherit; font-weight: 650;
+    line-height: 1.2; text-align: center; border: 1px solid var(--linie);
+    border-radius: 9px; color: var(--schrift); background: var(--weiss); cursor: pointer;
+  }
+  button:hover { border-color: var(--akzent); background: #f5faf8; }
+  button:focus-visible, summary:focus-visible, input:focus-visible {
+    outline: 3px solid var(--fokus); outline-offset: 3px;
+  }
+  button:disabled, button[aria-disabled="true"] { color: var(--leise); background: #edf2ef; cursor: default; }
+  .reiter {
+    display: flex; gap: 4px; padding: 4px; border: 1px solid var(--linie);
+    background: #e4eae7; border-radius: 12px;
+  }
+  .reiter button { border-color: transparent; background: transparent; color: var(--leise); }
+  .reiter button[aria-selected="true"] {
+    background: var(--weiss); border-color: #b6c8c0; color: var(--schrift);
+    box-shadow: 0 1px 3px #162e2c15;
+  }
+  .reiter button:hover { color: var(--schrift); }
+  .vollbild-icon { font: 1.2em/1 system-ui, sans-serif; }
+
+  .einleitung { margin: clamp(18px, 3vh, 30px) 0 clamp(16px, 2.5vh, 24px); }
+  h1 { margin: 0; font-size: clamp(1.95rem, 3.6vw, 3.5rem); letter-spacing: -.045em; line-height: 1.05; }
+  .frage { margin: 8px 0 0; color: var(--leise); font-size: clamp(1rem, 1.55vw, 1.3rem); }
+  .labor { display: grid; grid-template-columns: minmax(0, 1fr) clamp(210px, 20vw, 300px); gap: 16px; align-items: start; }
+  .szene, .einstellungen {
+    min-width: 0; background: var(--weiss); border: 1px solid var(--linie);
+    border-radius: var(--radius); box-shadow: 0 4px 18px #162e2c09;
+  }
+  .szene { overflow: hidden; }
+  .szenenkopf, .transport {
+    display: flex; align-items: center; justify-content: space-between;
+    gap: 8px 12px; padding: 12px 16px; flex-wrap: wrap;
+  }
+  .szenenkopf { border-bottom: 1px solid var(--linie); font-size: .92rem; color: var(--leise); }
+  .zustand { display: inline-flex; align-items: center; gap: 8px; font-weight: 700; }
+  .zustand::before {
+    content: ""; width: 9px; height: 9px; border: 2px solid currentColor; border-radius: 50%;
+  }
+  .zustand[data-zustand="laeuft"] { color: var(--akzent); }
+  .zustand[data-zustand="laeuft"]::before { background: currentColor; }
+  .zustand[data-zustand="pausiert"] { color: var(--bernstein); }
+  .uhr { font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .uhr span { margin-left: 6px; font-weight: 700; color: var(--schrift); }
+  canvas { display: block; width: 100%; height: clamp(285px, 41vh, 535px); background: #f8faf8; }
+  .legende {
+    display: flex; flex-wrap: wrap; column-gap: 22px; row-gap: 6px; padding: 9px 16px;
+    border-top: 1px solid #e4eae7; background: #f8faf8; color: var(--leise); font-size: .9rem;
+  }
+  .legende span { display: inline-flex; align-items: center; gap: 7px; }
+  .zeichen { display: inline-block; flex: 0 0 auto; width: 12px; height: 12px; border-radius: 50%; }
+  .zeichen-teilchen { background: var(--bernstein); box-shadow: 0 0 0 2px #f4dbc8; }
+  .zeichen-ruhelage { border: 2px solid #718a81; }
+  .transport { justify-content: flex-start; border-top: 1px solid var(--linie); }
+  .transport .reset { margin-left: auto; }
+  .hauptaktion { background: var(--akzent); border-color: var(--akzent); color: var(--weiss); }
+  .hauptaktion:hover:not([aria-disabled="true"]) { background: #004941; color: var(--weiss); }
+
+  .einstellungen { padding: 16px; }
+  .einstellungen h2 { font-size: 1.1rem; margin: 0 0 13px; }
+  .wahl { border: 0; padding: 0; margin: 0 0 15px; min-width: 0; }
+  .wahl legend { padding: 0; margin-bottom: 5px; font-size: .9rem; color: var(--leise); font-weight: 650; }
+  .optionen { display: grid; gap: 5px; }
+  .optionen button { justify-content: flex-start; font-size: .94rem; }
+  .optionen button::before {
+    content: ""; width: 13px; height: 13px; flex: 0 0 auto; border-radius: 50%;
+    border: 1.5px solid #748b82; background: var(--weiss);
+  }
+  .optionen button[aria-pressed="true"] { background: var(--auswahl); border-color: #639184; color: #004f47; }
+  .optionen button[aria-pressed="true"]::before {
+    background: var(--akzent); border-color: var(--akzent); box-shadow: inset 0 0 0 2.5px white;
+  }
+  .schalter {
+    display: flex; align-items: center; gap: 10px; min-height: 44px; cursor: pointer;
+    font-size: .94rem; font-weight: 650;
+  }
+  .schalter input { width: 19px; height: 19px; margin: 0; flex: 0 0 auto; accent-color: var(--akzent); cursor: pointer; }
+  .kurzbefehle { margin: 12px 0 0; padding-top: 12px; border-top: 1px solid var(--linie); color: var(--leise); font-size: .8rem; }
+  kbd { font: inherit; font-weight: 750; }
+
+  .energie { padding: 10px 16px 13px; border-top: 1px solid var(--linie); background: #f8faf8; }
+  .energie h2 { margin: 0 0 6px; font-size: .92rem; }
+  .balken-gruppe { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px; }
+  .balken-titel { display: flex; justify-content: space-between; gap: 5px; font-size: .85rem; font-weight: 700; }
+  .balken-titel span { font-variant-numeric: tabular-nums; }
+  .balken { display: block; background: #e0e8e4; border-radius: 4px; height: 9px; margin-top: 5px; overflow: hidden; }
+  .balken > span { display: block; height: 100%; width: 0; background: var(--akzent); border-radius: inherit; }
+  #balkenB { background: var(--bernstein); }
+  .modell { margin-top: 14px; color: var(--leise); font-size: .91rem; }
+  .modell summary { cursor: pointer; width: fit-content; color: var(--schrift); font-weight: 650; }
+  .modell p { margin: 6px 0 0; max-width: 78ch; }
+  .zusatz { margin-top: 16px; }
+  .zusatz h2 { margin: 0 0 6px; font-size: 1.12rem; }
+  .zusatz summary { cursor: pointer; width: fit-content; padding-block: 8px; font-weight: 650; }
+  .zusatz > details { padding-inline: 14px; border-left: 3px solid var(--linie); }
+  .zusatz ol, .zusatz p { max-width: 76ch; margin: 0 0 8px; font-size: clamp(1rem, 1.4vw, 1.2rem); }
+  .zusatz ol { padding-left: 1.5em; }
+  .zusatz li + li { margin-top: 6px; }
+  .vergleich { color: var(--leise); padding-bottom: 4px; }
+
+  @media (max-width: 820px) {
+    .labor { grid-template-columns: 1fr; gap: 12px; }
+    .einstellungen { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 14px; }
+    .einstellungen h2, .kurzbefehle { grid-column: 1 / -1; }
+    canvas { height: clamp(235px, 36vh, 420px); }
+  }
+  @media (max-width: 490px) {
+    .rahmen { padding: 12px 10px 20px; }
+    .kopf { gap: 6px; padding-bottom: 12px; }
+    .reiter button, .transport button { font-size: .87rem; padding-inline: 9px; }
+    .vollbild-text { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+    .szenenkopf, .transport, .legende, .energie { padding-inline: 10px; }
+    .transport { gap: 6px; }
+    .einstellungen { padding: 13px 10px; gap: 0 8px; }
+    .optionen button { padding-inline: 7px; font-size: .87rem; }
+    .optionen button::before { width: 11px; height: 11px; }
+  }
+  @media (pointer: coarse) {
+    .kurzbefehle { display: none; }
+  }
+</style>
+</head>
+<body>
+<div class="rahmen">
+  <header class="kopf">
+    <div class="reiter" role="tablist" aria-label="Versuch auswählen">
+      <button id="tabKette" type="button" role="tab" aria-selected="true" aria-controls="versuch">Teilchenkette</button>
+      <button id="tabPendel" type="button" role="tab" aria-selected="false" aria-controls="versuch" tabindex="-1">Zwei Pendel</button>
+    </div>
+    <button id="vollbild" type="button" hidden><span class="vollbild-icon" aria-hidden="true">⛶</span><span class="vollbild-text">Vollbild</span></button>
+  </header>
+
+  <main id="versuch" role="tabpanel" aria-labelledby="tabKette">
+    <div class="einleitung">
+      <h1 id="titel">Eine Kette aus Teilchen</h1>
+      <p class="frage" id="frage">Was wandert durch die Kette, und was bleibt an seinem Platz?</p>
+    </div>
+
+    <div class="labor">
+      <section class="szene" aria-label="Simulation">
+        <div class="szenenkopf">
+          <span class="zustand" id="zustand" role="status" data-zustand="bereit">Bereit</span>
+          <div class="uhr">Modellzeit <span id="uhr">0,0 s</span></div>
+        </div>
+        <canvas id="bild" role="img" aria-label="Gekoppelte Teilchen in einer Reihe, mit einem markierten Teilchen und einem Pfeil für die Ausbreitungsrichtung"></canvas>
+        <noscript><p>Öffne die Datei in einem Browser mit aktiviertem JavaScript, um die Simulation zu starten.</p></noscript>
+        <div class="legende nurKette">
+          <span><i class="zeichen zeichen-teilchen" aria-hidden="true"></i> Markiertes Teilchen</span>
+          <span><i class="zeichen zeichen-ruhelage" aria-hidden="true"></i> Ruhelage</span>
+        </div>
+        <div class="energie" id="energie" hidden>
+          <h2>Energieanteile im Modell</h2>
+          <div class="balken-gruppe">
+            <div>
+              <div class="balken-titel">Pendel A <span id="anteilA">–</span></div>
+              <span class="balken" aria-hidden="true"><span id="balkenA"></span></span>
+            </div>
+            <div>
+              <div class="balken-titel">Pendel B <span id="anteilB">–</span></div>
+              <span class="balken" aria-hidden="true"><span id="balkenB"></span></span>
+            </div>
+          </div>
+        </div>
+        <div class="transport">
+          <button id="los" class="hauptaktion" type="button" aria-keyshortcuts="A">Stoß auslösen</button>
+          <button id="pause" type="button" aria-keyshortcuts="P" disabled>Pause</button>
+          <button id="einzelschritt" type="button" disabled>0,1 s weiter</button>
+          <button id="neu" class="reset" type="button">Zurücksetzen</button>
+        </div>
+      </section>
+
+      <aside class="einstellungen" aria-labelledby="steuerung">
+        <h2 id="steuerung">Einstellungen</h2>
+        <fieldset class="wahl nurKette">
+          <legend>Bewegung der Teilchen</legend>
+          <div class="optionen">
+            <button type="button" id="quer" aria-pressed="true">Quer zur Kette</button>
+            <button type="button" id="laengs" aria-pressed="false">Entlang der Kette</button>
+          </div>
+        </fieldset>
+        <fieldset class="wahl nurKette">
+          <legend>Anregung</legend>
+          <div class="optionen">
+            <button type="button" id="stoss" aria-pressed="true">Einzelner Stoß</button>
+            <button type="button" id="dauernd" aria-pressed="false">Dauernd</button>
+          </div>
+        </fieldset>
+        <label class="schalter nurKette"><input id="spur" type="checkbox" checked> Bewegungsspur</label>
+        <label class="schalter nurPendel" hidden><input id="energieAn" type="checkbox" aria-controls="energie"> Energie zeigen</label>
+        <label class="schalter"><input id="langsam" type="checkbox"> Zeitlupe</label>
+        <p class="kurzbefehle"><kbd>A</kbd> Auslösen · <kbd>P</kbd> Pause/Fortsetzen</p>
+      </aside>
+    </div>
+
+    <section class="zusatz nurKette" aria-labelledby="zusatztitel">
+      <h2 id="zusatztitel">Zusatzaufträge</h2>
+      <details>
+        <summary>Wandert ein Bodenteilchen bis nach Frankfurt? · 3 Min.</summary>
+        <p>Jemand behauptet: „Bei einer Längswelle bewegen sich die Bodenteilchen nach Frankfurt.“ Prüfen Sie die Behauptung am Modell.</p>
+        <ol>
+          <li>Skizzieren Sie die Position des markierten Teilchens vor, während und nach einem einzelnen Stoß entlang der Kette. Zeichnen Sie seine Ruhelage und einen Pfeil für die Ausbreitungsrichtung ein.</li>
+          <li>Beurteilen Sie die Behauptung in zwei Sätzen. Nutzen Sie Ihre Skizzen.</li>
+        </ol>
+        <details class="vergleich">
+          <summary>Ergebnis zum Vergleichen</summary>
+          <p>Vor und nach dem Stoß liegt das Teilchen am selben Ort. Während des Stoßes bewegt es sich kurz entlang der Kette aus seiner Ruhelage und wieder zurück. Die Erschütterung breitet sich nach Frankfurt aus.</p>
+        </details>
+      </details>
+      <details>
+        <summary>Wann ist das Teilchen am weitesten ausgelenkt? · 5–8 Min.</summary>
+        <ol>
+          <li>Vermuten Sie, ob das markierte Teilchen bei Bewegung quer und entlang der Kette zur gleichen Modellzeit am weitesten von seiner Ruhelage entfernt ist.</li>
+          <li>Aktivieren Sie die Zeitlupe und starten Sie in jeder Richtung einen einzelnen Stoß bei 0,0 s. Halten Sie kurz nach Beginn der Bewegung des markierten Teilchens an und gehen Sie mit „0,1 s weiter“ schrittweise vor, bis der Abstand zur Ruhelage wieder kleiner wird. Notieren Sie für jede Richtung die Modellzeit beim größten Abstand.</li>
+          <li>Vergleichen Sie die Zeiten mit Ihrer Vermutung. Welche Aufzeichnungen brauchen Sie, um bei einem echten Beben die Ankunft der Wellen zu vergleichen?</li>
+        </ol>
+        <details class="vergleich">
+          <summary>Ergebnis zum Vergleichen</summary>
+          <p>In beiden Fällen beginnt die Auslenkung bei etwa <span id="ankunft"></span> und erreicht ihr Maximum bei etwa <span id="messwert"></span>. Die Simulation verwendet für beide Richtungen dieselbe Laufzeit zwischen zwei Teilchen. Bei einem echten Beben braucht man Aufzeichnungen der Bodenbewegung mit Zeitangaben am selben Messort, um die Ankunftszeiten zu vergleichen.</p>
+        </details>
+      </details>
+    </section>
+    <details class="modell">
+      <summary>Zum Modell</summary>
+      <p id="modelltext">Die Kugeln stehen für Bodenteilchen, die Federn für ihre Kopplung. Die Bewegung ist stark vergrößert. Die Kette setzt sich nach rechts fort. Dämpfung und Reflexion sind im Modell ausgeblendet.</p>
+    </details>
+  </main>
+</div>
+
+<script>
+(() => {
+  const $ = id => document.getElementById(id);
+  const bild = $('bild');
+  const g = bild.getContext('2d');
+  const farben = {
+    text: '#162e2c', leise: '#4a605d', akzent: '#005e55', ruhe: '#718a81',
+    raster: '#e1eae5', feder: '#607971', markiert: '#984218', spur: '#cb804a'
+  };
+  const texte = {
+    kette: {
+      titel: 'Eine Kette aus Teilchen',
+      frage: 'Was wandert durch die Kette, und was bleibt an seinem Platz?',
+      bild: 'Gekoppelte Teilchen in einer Reihe, mit einem markierten Teilchen und einem Pfeil für die Ausbreitungsrichtung',
+      modell: $('modelltext').textContent
+    },
+    pendel: {
+      titel: 'Zwei Pendel an einer Schnur',
+      frage: 'Pendel A wird ausgelenkt und losgelassen. Was passiert mit Pendel B?',
+      bild: 'Zwei gleiche Pendel A und B an einer gemeinsamen, leicht durchhängenden Schnur',
+      modell: 'Die gemeinsame Schnur koppelt die beiden Pendel. Die Simulation lässt die Bewegung der Schnur und die Reibung weg. Die Energieanteile sind eine Näherung für schwache Kopplung.'
+    }
+  };
+
+  let ansicht = 'kette', richtung = 'quer', anregung = 'stoss', zustand = 'bereit';
+  let zeit = 0, vorher = null, frame = null;
+  let breite = 0, hoehe = 0, pixelverhaeltnis = 1;
+
+  // Die Teilchen wiederholen die Bewegung der Anregung mit Laufzeitverzögerung.
+  const anzahl = 26, markiert = 10, laufzeit = 42 / 170;
+  const stossdauer = 0.9, periode = 1.2, rampe = periode / 2;
+  const spurdauer = 1.6;
+  const schrittweite = 0.1;
+  let stoesse = [], wellenzuege = [], laufenderWellenzug = null;
+
+  function auslenkung(i, t) {
+    const lokal = t - i * laufzeit;
+    let u = 0;
+    for (const start of stoesse) {
+      const s = lokal - start;
+      if (s > 0 && s < stossdauer) u += Math.sin(Math.PI * s / stossdauer) ** 2;
+    }
+    for (const zug of wellenzuege) {
+      const s = lokal - zug.start;
+      if (s <= 0 || lokal >= zug.ende + rampe) continue;
+      const anlauf = Math.min(1, s / rampe);
+      const auslauf = Math.min(1, (zug.ende + rampe - lokal) / rampe);
+      u += Math.sin(2 * Math.PI * s / periode) * anlauf * auslauf;
+    }
+    return u;
+  }
+
+  // Zwei Normalmoden eines schwach gekoppelten Pendelpaars.
+  const w1 = 2 * Math.PI / 1.4;
+  const w2 = w1 + 2 * Math.PI / 16;
+  const startwinkel = 0.38;
+  let pendelStart = null;
+
+  function pendelwerte() {
+    if (pendelStart === null) return { a: 0, b: 0, anteilA: null };
+    const t = zeit - pendelStart;
+    const c1 = Math.cos(w1 * t), c2 = Math.cos(w2 * t);
+    return {
+      a: startwinkel * (c1 + c2) / 2,
+      b: startwinkel * (c1 - c2) / 2,
+      anteilA: Math.round(100 * Math.cos((w2 - w1) * t / 2) ** 2)
+    };
+  }
+
+  function linie(ax, ay, bx, by, farbe, strich) {
+    g.strokeStyle = farbe;
+    g.lineWidth = strich;
+    g.beginPath();
+    g.moveTo(ax, ay);
+    g.lineTo(bx, by);
+    g.stroke();
+  }
+
+  function kreis(x, y, radius, fuellung, rand, strich = 1) {
+    g.beginPath();
+    g.arc(x, y, radius, 0, 2 * Math.PI);
+    if (fuellung) { g.fillStyle = fuellung; g.fill(); }
+    if (rand) { g.strokeStyle = rand; g.lineWidth = strich; g.stroke(); }
+  }
+
+  function beschriftung(inhalt, x, y, groesse, farbe, ausrichtung = 'left') {
+    g.fillStyle = farbe;
+    g.font = '650 ' + groesse + 'px system-ui, -apple-system, sans-serif';
+    g.textAlign = ausrichtung;
+    g.textBaseline = 'middle';
+    g.fillText(inhalt, x, y);
+  }
+
+  function pfeil(x1, x2, y) {
+    linie(x1, y, x2 - 7, y, farben.akzent, 2.5);
+    g.fillStyle = farben.akzent;
+    g.beginPath();
+    g.moveTo(x2, y);
+    g.lineTo(x2 - 10, y - 5);
+    g.lineTo(x2 - 10, y + 5);
+    g.closePath();
+    g.fill();
+  }
+
+  function feder(a, b, rasterabstand, radius) {
+    const dx = b.x - a.x, dy = b.y - a.y;
+    const laenge = Math.hypot(dx, dy);
+    const ux = dx / laenge, uy = dy / laenge;
+    const hals = radius + 1;
+    const windung = Math.min(4.5, (laenge - 2 * hals) / 4, rasterabstand * 0.11);
+    const stauchung = richtung === 'laengs' ? Math.max(0, 1 - laenge / rasterabstand) : 0;
+    g.strokeStyle = stauchung > 0.07 ? farben.akzent : farben.feder;
+    g.lineWidth = Math.min(3.2, 1.4 + stauchung * 6);
+    g.beginPath();
+    g.moveTo(a.x + ux * radius, a.y + uy * radius);
+    g.lineTo(a.x + ux * hals, a.y + uy * hals);
+    for (let k = 0; k < 6; k++) {
+      const entlang = hals + (k + 0.5) * (laenge - 2 * hals) / 6;
+      const quer = (k % 2 ? -1 : 1) * windung;
+      g.lineTo(a.x + ux * entlang - uy * quer, a.y + uy * entlang + ux * quer);
+    }
+    g.lineTo(b.x - ux * hals, b.y - uy * hals);
+    g.lineTo(b.x - ux * radius, b.y - uy * radius);
+    g.stroke();
+  }
+
+  function zeichneKette() {
+    const kompakt = breite < 520;
+    const x0 = kompakt ? 38 : 62;
+    const rechts = breite - (kompakt ? 29 : 44);
+    // Auf kleinen Displays ist ein kürzerer Ausschnitt derselben Kette sichtbar.
+    const sichtbar = Math.min(anzahl, Math.max(12, Math.floor((rechts - x0) / 20) + 1));
+    const abstand = (rechts - x0) / (sichtbar - 1);
+    const radius = Math.max(3, Math.min(10, abstand * 0.20));
+    const y0 = hoehe * 0.6;
+    const amplitude = richtung === 'quer' ? hoehe * 0.215 : abstand * (15 / 42);
+    const xMarke = x0 + markiert * abstand;
+    const pos = Array.from({ length: sichtbar }, (_, i) => {
+      const u = auslenkung(i, zeit) * amplitude;
+      return {
+        x: x0 + i * abstand + (richtung === 'laengs' ? u : 0),
+        y: y0 - (richtung === 'quer' ? u : 0)
+      };
+    });
+
+    const schrift = kompakt ? 13 : 17;
+    const pfeilAnfang = x0 + (rechts - x0) * (kompakt ? 0.19 : 0.27);
+    const pfeilEnde = rechts - 3;
+    const pfeilh = hoehe * 0.225;
+    beschriftung('Ausbreitungsrichtung', (pfeilAnfang + pfeilEnde) / 2, pfeilh - 17, schrift, farben.akzent, 'center');
+    pfeil(pfeilAnfang, pfeilEnde, pfeilh);
+
+    if (richtung === 'laengs') {
+      for (let i = 0; i < sichtbar - 1; i++) {
+        const stauchung = 1 - (pos[i + 1].x - pos[i].x) / abstand;
+        if (stauchung < 0.04) continue;
+        const farbe = `rgba(0, 94, 85, ${Math.min(0.26, stauchung * 0.65)})`;
+        linie(pos[i].x, y0, pos[i + 1].x, y0, farbe, 2 * radius + 12);
+      }
+    }
+
+    // Bezugslinie und Kreise liegen an den festen Ruhelagen.
+    g.setLineDash([5, 5]);
+    linie(x0, y0, breite - 10, y0, farben.ruhe, 1);
+    g.setLineDash([]);
+    for (let i = 0; i < sichtbar; i++) {
+      kreis(x0 + i * abstand, y0, radius + 2, null, farben.ruhe, 1.25);
+    }
+    linie(xMarke, y0 + radius + 5, xMarke, y0 + radius + 15, farben.markiert, 2);
+
+    for (let i = 0; i < sichtbar - 1; i++) feder(pos[i], pos[i + 1], abstand, radius);
+
+    const quelle = pos[0];
+    const quelleX = quelle.x - (kompakt ? 15 : 23);
+    const quellBreite = kompakt ? 9 : 13;
+    linie(quelleX, quelle.y, quelle.x, quelle.y, farben.akzent, 3);
+    g.fillStyle = farben.akzent;
+    g.fillRect(quelleX - quellBreite / 2, quelle.y - 15, quellBreite, 30);
+    linie(quelleX, quelle.y + 16, quelleX, hoehe - 43, farben.ruhe, 1);
+    const quellTextX = kompakt ? Math.max(12, quelleX - 10) : Math.max(52, quelleX);
+    beschriftung('Anregung', quellTextX, hoehe - 28, schrift, farben.leise, kompakt ? 'left' : 'center');
+    beschriftung('⋯', breite - 14, y0, kompakt ? 18 : 23, farben.leise, 'center');
+
+    if ($('spur').checked && zeit > 0) {
+      const werte = Array.from({ length: 41 }, (_, i) =>
+        auslenkung(markiert, Math.max(0, zeit - i * spurdauer / 40)) * amplitude);
+      const min = Math.min(...werte), max = Math.max(...werte);
+      if (max - min > 0.5) {
+        const laengs = richtung === 'laengs';
+        linie(xMarke + (laengs ? min : 0), y0 - (laengs ? 0 : min),
+              xMarke + (laengs ? max : 0), y0 - (laengs ? 0 : max), farben.spur, Math.max(3, radius * 0.75));
+      }
+    }
+
+    for (const [i, p] of pos.entries()) {
+      if (i === markiert) {
+        kreis(xMarke, y0, radius + 3, null, farben.markiert, 1.5);
+        kreis(p.x, p.y, radius + 4, '#fae5d5', farben.markiert, 1.5);
+        kreis(p.x, p.y, radius + 0.5, farben.markiert);
+        kreis(p.x, p.y, Math.max(1.5, radius * 0.27), '#fff4ea');
+      } else {
+        kreis(p.x, p.y, radius, '#345551', '#f8faf8', 1);
+      }
+    }
+  }
+
+  function stativ(x, oben, unten, kompakt) {
+    const w = kompakt ? 6 : 9;
+    const fuss = kompakt ? 30 : 56;
+    g.fillStyle = '#c9d7d0';
+    g.fillRect(x - fuss / 2, unten, fuss, 8);
+    g.fillStyle = '#5c756b';
+    g.fillRect(x - w / 2, oben - 10, w, unten - oben + 10);
+    g.fillRect(x - fuss / 2 + 5, unten - 3, fuss - 10, 4);
+  }
+
+  function zeichnePendel() {
+    const { a, b, anteilA } = pendelwerte();
+    const kompakt = breite < 520;
+    const mitte = breite / 2;
+    const spannweite = Math.min(breite * (kompakt ? 0.83 : 0.73), hoehe * 2.1);
+    const links = mitte - spannweite / 2, rechts = mitte + spannweite / 2;
+    const oben = hoehe * 0.21, unten = hoehe - 31, durchhang = hoehe * 0.09;
+    const radius = kompakt ? 16 : 22;
+    const laenge = Math.min(hoehe * 0.45, spannweite * 0.58);
+    const schnurY = x => oben + durchhang * (1 - ((x - mitte) / (spannweite / 2)) ** 2);
+
+    linie(links - 12, unten + 8, rechts + 12, unten + 8, farben.raster, 2);
+    stativ(links, oben, unten, kompakt);
+    stativ(rechts, oben, unten, kompakt);
+    g.strokeStyle = '#48645b';
+    g.lineWidth = 2.6;
+    g.beginPath();
+    g.moveTo(links, oben);
+    g.quadraticCurveTo(mitte, oben + 2 * durchhang, rechts, oben);
+    g.stroke();
+    beschriftung('Gemeinsame Schnur', mitte, oben - 17, kompakt ? 13 : 17, farben.leise, 'center');
+
+    for (const [x, winkel, name, farbe] of [
+      [mitte - spannweite * 0.20, a, 'A', farben.akzent],
+      [mitte + spannweite * 0.20, b, 'B', farben.markiert]
+    ]) {
+      const y = schnurY(x);
+      const gewichtX = x + laenge * Math.sin(winkel);
+      const gewichtY = y + laenge * Math.cos(winkel);
+      g.setLineDash([5, 5]);
+      linie(x, y, x, y + laenge + radius + 5, farben.ruhe, 1);
+      g.setLineDash([]);
+      linie(x, y, gewichtX, gewichtY, farbe, 2.6);
+      kreis(x, y, 4, farbe, '#f8faf8', 1);
+      kreis(gewichtX, gewichtY, radius, farbe, '#fff', 1.5);
+      beschriftung(name, gewichtX, gewichtY, kompakt ? 15 : 20, '#fff', 'center');
+    }
+
+    if (!$('energie').hidden) {
+      zeigeEnergie('A', anteilA);
+      zeigeEnergie('B', anteilA === null ? null : 100 - anteilA);
+    }
+  }
+
+  function zeigeEnergie(name, wert) {
+    setzeText($('anteil' + name), wert === null ? '–' : wert + ' %');
+    $('balken' + name).style.width = (wert ?? 0) + '%';
+  }
+
+  function zeichne() {
+    if (!breite || !hoehe) return;
+    g.setTransform(pixelverhaeltnis, 0, 0, pixelverhaeltnis, 0, 0);
+    g.clearRect(0, 0, breite, hoehe);
+    g.lineCap = 'round';
+    g.lineJoin = 'round';
+    if (ansicht === 'kette') zeichneKette();
+    else zeichnePendel();
+  }
+
+  function passeZeichenflaecheAn() {
+    const rechteck = bild.getBoundingClientRect();
+    breite = rechteck.width;
+    hoehe = rechteck.height;
+    pixelverhaeltnis = Math.min(3, window.devicePixelRatio || 1);
+    bild.width = Math.round(breite * pixelverhaeltnis);
+    bild.height = Math.round(hoehe * pixelverhaeltnis);
+    zeichne();
+  }
+
+  function setzeText(element, inhalt) {
+    if (element.textContent !== inhalt) element.textContent = inhalt;
+  }
+
+  function formatiereZeit(sekunden) {
+    return sekunden.toFixed(1).replace('.', ',') + ' s';
+  }
+
+  function zeigeZeit() {
+    const letzterStoss = stoesse.at(-1);
+    const gesperrt = letzterStoss !== undefined && zeit < letzterStoss + stossdauer;
+    if ($('los').hasAttribute('aria-disabled') !== gesperrt) {
+      if (gesperrt) $('los').setAttribute('aria-disabled', 'true');
+      else $('los').removeAttribute('aria-disabled');
+    }
+    setzeText($('uhr'), formatiereZeit(zeit));
+  }
+
+  function zeigeHauptaktion() {
+    let text = 'Stoß auslösen';
+    if (ansicht === 'pendel') text = 'Pendel A loslassen';
+    else if (anregung === 'dauernd') text = laufenderWellenzug ? 'Anregung beenden' : 'Anregung starten';
+    setzeText($('los'), text);
+  }
+
+  function setzeZustand(neu) {
+    const status = { bereit: 'Bereit', laeuft: 'Läuft', pausiert: 'Pausiert', beendet: 'Durchlauf beendet' };
+    zustand = neu;
+    vorher = null;
+    $('zustand').dataset.zustand = zustand;
+    setzeText($('zustand'), status[zustand]);
+    $('pause').disabled = zustand === 'bereit' || zustand === 'beendet';
+    $('einzelschritt').disabled = zustand !== 'pausiert';
+    setzeText($('pause'), zustand === 'pausiert' ? 'Fortsetzen' : 'Pause');
+    zeigeZeit();
+    if (zustand === 'laeuft' && frame === null) {
+      frame = requestAnimationFrame(schritt);
+    } else if (zustand !== 'laeuft' && frame !== null) {
+      cancelAnimationFrame(frame);
+      frame = null;
+    }
+  }
+
+  function schritt(jetzt) {
+    frame = null;
+    if (zustand !== 'laeuft') return;
+    if (vorher !== null) zeit += Math.min(0.05, (jetzt - vorher) / 1000) * ($('langsam').checked ? 0.35 : 1);
+    vorher = jetzt;
+    aktualisiereDurchlauf();
+    if (zustand === 'laeuft') frame = requestAnimationFrame(schritt);
+  }
+
+  function aktualisiereDurchlauf() {
+    if (ansicht === 'kette') {
+      const nachlauf = (anzahl - 1) * laufzeit + spurdauer;
+      stoesse = stoesse.filter(start => zeit < start + stossdauer + nachlauf);
+      wellenzuege = wellenzuege.filter(zug => zeit < zug.ende + rampe + nachlauf);
+      if (!stoesse.length && !wellenzuege.length) setzeZustand('beendet');
+    }
+    zeichne();
+    zeigeZeit();
+  }
+
+  function zuruecksetzen() {
+    stoesse = [];
+    wellenzuege = [];
+    laufenderWellenzug = null;
+    pendelStart = null;
+    zeit = 0;
+    setzeZustand('bereit');
+    zeigeHauptaktion();
+    zeichne();
+  }
+
+  function ausloesen() {
+    if ($('los').getAttribute('aria-disabled') === 'true') return;
+    if (zustand === 'beendet') zeit = 0;
+
+    if (ansicht === 'pendel') {
+      zeit = 0;
+      pendelStart = zeit;
+    } else if (anregung === 'stoss') {
+      stoesse.push(zeit);
+    } else if (laufenderWellenzug) {
+      if (zeit <= laufenderWellenzug.start) wellenzuege.pop();
+      else laufenderWellenzug.ende = zeit;
+      laufenderWellenzug = null;
+      zeigeHauptaktion();
+      return;
+    } else {
+      const letzter = wellenzuege.at(-1);
+      const start = letzter ? Math.max(zeit, letzter.ende + rampe) : zeit;
+      laufenderWellenzug = { start, ende: Infinity };
+      wellenzuege.push(laufenderWellenzug);
+    }
+    setzeZustand('laeuft');
+    zeigeHauptaktion();
+    zeichne();
+  }
+
+  function wechsleVersuch(neu) {
+    if (neu === ansicht) return;
+    ansicht = neu;
+    for (const [id, aktiv] of [['tabKette', neu === 'kette'], ['tabPendel', neu === 'pendel']]) {
+      $(id).setAttribute('aria-selected', aktiv);
+      $(id).tabIndex = aktiv ? 0 : -1;
+    }
+    $('versuch').setAttribute('aria-labelledby', neu === 'kette' ? 'tabKette' : 'tabPendel');
+    document.querySelectorAll('.nurKette').forEach(element => { element.hidden = neu !== 'kette'; });
+    document.querySelectorAll('.nurPendel').forEach(element => { element.hidden = neu !== 'pendel'; });
+    const text = texte[neu];
+    $('titel').textContent = text.titel;
+    $('frage').textContent = text.frage;
+    bild.setAttribute('aria-label', text.bild);
+    $('modelltext').textContent = text.modell;
+    $('modelltext').parentElement.open = false;
+    document.querySelectorAll('.zusatz details[open]').forEach(element => { element.open = false; });
+    $('energieAn').checked = false;
+    $('energie').hidden = true;
+    zuruecksetzen();
+  }
+
+  function setzeRichtung(neu) {
+    if (richtung === neu) return;
+    richtung = neu;
+    $('quer').setAttribute('aria-pressed', neu === 'quer');
+    $('laengs').setAttribute('aria-pressed', neu === 'laengs');
+    zuruecksetzen();
+  }
+
+  function setzeAnregung(neu) {
+    if (anregung === neu) return;
+    anregung = neu;
+    $('stoss').setAttribute('aria-pressed', neu === 'stoss');
+    $('dauernd').setAttribute('aria-pressed', neu === 'dauernd');
+    zuruecksetzen();
+  }
+
+  $('tabKette').onclick = () => wechsleVersuch('kette');
+  $('tabPendel').onclick = () => wechsleVersuch('pendel');
+  document.querySelector('[role="tablist"]').addEventListener('keydown', e => {
+    const ziele = { ArrowLeft: ansicht === 'kette' ? 'tabPendel' : 'tabKette',
+                    ArrowRight: ansicht === 'kette' ? 'tabPendel' : 'tabKette',
+                    Home: 'tabKette', End: 'tabPendel' };
+    const ziel = ziele[e.key];
+    if (!ziel) return;
+    e.preventDefault();
+    $(ziel).click();
+    $(ziel).focus();
+  });
+  $('quer').onclick = () => setzeRichtung('quer');
+  $('laengs').onclick = () => setzeRichtung('laengs');
+  $('stoss').onclick = () => setzeAnregung('stoss');
+  $('dauernd').onclick = () => setzeAnregung('dauernd');
+  $('los').onclick = ausloesen;
+  $('pause').onclick = () => setzeZustand(zustand === 'laeuft' ? 'pausiert' : 'laeuft');
+  $('einzelschritt').onclick = () => {
+    zeit += schrittweite;
+    aktualisiereDurchlauf();
+  };
+  $('neu').onclick = zuruecksetzen;
+  $('spur').onchange = zeichne;
+  $('energieAn').onchange = e => {
+    $('energie').hidden = !e.currentTarget.checked;
+    zeichne();
+  };
+
+  document.addEventListener('keydown', e => {
+    if (e.altKey || e.ctrlKey || e.metaKey || e.repeat || e.defaultPrevented) return;
+    const taste = e.key.toLowerCase();
+    if (taste === 'a' || (e.code === 'Space' && !e.target.closest('button, input, summary'))) {
+      e.preventDefault();
+      ausloesen();
+    }
+    if (taste === 'p' && !$('pause').disabled) $('pause').click();
+  });
+
+  if (document.fullscreenEnabled) {
+    const vollbild = $('vollbild');
+    vollbild.hidden = false;
+    vollbild.onclick = async () => {
+      try {
+        if (document.fullscreenElement) await document.exitFullscreen();
+        else await document.documentElement.requestFullscreen();
+      } catch {
+        // Einige Browser- und Einbettungsmodi verweigern Vollbild.
+        vollbild.hidden = true;
+      }
+    };
+    document.addEventListener('fullscreenchange', () => {
+      vollbild.querySelector('.vollbild-text').textContent = document.fullscreenElement ? 'Vollbild beenden' : 'Vollbild';
+    });
+  }
+
+  const ankunft = markiert * laufzeit;
+  $('ankunft').textContent = formatiereZeit(ankunft);
+  $('messwert').textContent = formatiereZeit(ankunft + stossdauer / 2);
+  new ResizeObserver(passeZeichenflaecheAn).observe(bild);
+  passeZeichenflaecheAn();
+})();
+</script>
+</body>
+</html>

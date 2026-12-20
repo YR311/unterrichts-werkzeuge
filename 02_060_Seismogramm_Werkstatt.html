@@ -1,0 +1,852 @@
+<!doctype html>
+<!--
+  Reihe 02, BGY 25c/d, 21.12.2026, Modellstufe 3. Seismogramm-Werkstatt:
+  Eine harmonische Welle läuft vom Herd durch die Teilchenkette, zwei
+  Stationen zeichnen Seismogramme auf, eine Momentaufnahme hält die ganze
+  Kette fest. Messlineal in beiden Diagrammen (zweimal tippen).
+  Reiter „Aufträge“: feste Werte für die ganze Klasse (T = 2 s, c = 3,5 km/s,
+  also λ = 7 km; Stationen bei 14 und 28 km), damit die Besprechung
+  gemeinsame Zahlen hat. Reiter „Geheime Welle“: zufällige Werte, Punkte.
+  Reiter „Freies Erkunden“: Periode und Ausbreitungsgeschwindigkeit
+  einstellbar. Einordnung nach I1: Unterstützung, kein Ersatz für einen
+  Versuch; ein echtes Beben ist eine Mischung vieler Frequenzen.
+  Eigenständig und offline lauffähig. Direkt aufrufbar: #auftrag1 …
+  #auftrag5, #spiel, #erkunden.
+-->
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Seismogramm-Werkstatt</title>
+<style>
+  :root {
+    color-scheme: light;
+    --papier: #f0f3f1;
+    --weiss: #fff;
+    --schrift: #162e2c;
+    --leise: #4a605d;
+    --linie: #c9d6d2;
+    --akzent: #005e55;
+    --auswahl: #e0f0eb;
+    --bernstein: #984218;
+    --stationA: #1c6eae;
+    --stationB: #a3418a;
+    --fokus: #1c6eae;
+    --radius: 18px;
+    font: 16px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif;
+  }
+
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  body { margin: 0; color: var(--schrift); background: var(--papier); }
+  .rahmen { max-width: 1680px; margin: auto; padding: 16px clamp(14px, 3vw, 48px) 28px; }
+  .kopf {
+    display: flex; align-items: center; justify-content: space-between;
+    gap: 12px; padding-bottom: 14px; border-bottom: 1px solid var(--linie);
+  }
+  button {
+    display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+    min-height: 44px; padding: 8px 13px; font: inherit; font-weight: 650;
+    line-height: 1.2; text-align: center; border: 1px solid var(--linie);
+    border-radius: 9px; color: var(--schrift); background: var(--weiss); cursor: pointer;
+  }
+  button:hover { border-color: var(--akzent); background: #f5faf8; }
+  button:focus-visible, summary:focus-visible, input:focus-visible {
+    outline: 3px solid var(--fokus); outline-offset: 3px;
+  }
+  button:disabled { color: var(--leise); background: #edf2ef; cursor: default; border-color: var(--linie); }
+  .reiter {
+    display: flex; gap: 4px; padding: 4px; border: 1px solid var(--linie);
+    background: #e4eae7; border-radius: 12px; flex-wrap: wrap;
+  }
+  .reiter button { border-color: transparent; background: transparent; color: var(--leise); }
+  .reiter button[aria-selected="true"] {
+    background: var(--weiss); border-color: #b6c8c0; color: var(--schrift);
+    box-shadow: 0 1px 3px #162e2c15;
+  }
+  .vollbild-icon { font: 1.2em/1 system-ui, sans-serif; }
+
+  .einleitung { margin: clamp(12px, 2vh, 22px) 0 clamp(10px, 1.8vh, 18px); }
+  h1 { margin: 0; font-size: clamp(1.7rem, 3vw, 2.9rem); letter-spacing: -.04em; line-height: 1.05; }
+  .frage { margin: 6px 0 0; color: var(--leise); font-size: clamp(1rem, 1.5vw, 1.25rem); }
+  .labor { display: grid; grid-template-columns: minmax(0, 1fr) clamp(270px, 27vw, 380px); gap: 16px; align-items: start; }
+  .szene, .seite {
+    min-width: 0; background: var(--weiss); border: 1px solid var(--linie);
+    border-radius: var(--radius); box-shadow: 0 4px 18px #162e2c09;
+  }
+  .szene { overflow: hidden; }
+  .teilkopf {
+    display: flex; align-items: baseline; justify-content: space-between; gap: 6px 12px; flex-wrap: wrap;
+    padding: 8px 16px 0; font-size: .9rem; color: var(--leise);
+  }
+  .teilkopf strong { color: var(--schrift); font-size: .98rem; }
+  .uhr { font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .uhr span { margin-left: 6px; font-weight: 700; color: var(--schrift); }
+  canvas { display: block; width: 100%; background: #fbfcfb; touch-action: pan-y; }
+  #kette { height: clamp(170px, 22vh, 210px); }
+  #seismo { height: clamp(140px, 22vh, 210px); cursor: crosshair; }
+  #foto { height: clamp(120px, 18vh, 170px); cursor: crosshair; }
+  .teil + .teil { border-top: 1px solid var(--linie); }
+  .transport {
+    display: flex; align-items: center; gap: 8px 10px; flex-wrap: wrap;
+    padding: 10px 16px; border-bottom: 1px solid var(--linie); background: #f8faf8;
+  }
+  .transport .rechts { margin-left: auto; display: flex; gap: 4px 12px; align-items: center; flex-wrap: wrap; }
+  .transport .schalter { font-size: .9rem; gap: 7px; }
+  .hauptaktion { background: var(--akzent); border-color: var(--akzent); color: var(--weiss); }
+  .hauptaktion:hover:not(:disabled) { background: #004941; color: var(--weiss); }
+  .schalter {
+    display: flex; align-items: center; gap: 9px; min-height: 40px; cursor: pointer;
+    font-size: .94rem; font-weight: 650;
+  }
+  .schalter input { width: 19px; height: 19px; margin: 0; accent-color: var(--akzent); cursor: pointer; }
+
+  .seite { padding: 16px; }
+  .seite h2 { font-size: 1.15rem; margin: 0 0 8px; line-height: 1.25; }
+  .seite p { margin: 0 0 12px; }
+  .schrittleiste { display: flex; gap: 6px; margin-bottom: 14px; flex-wrap: wrap; }
+  .schrittleiste button { min-width: 44px; padding: 6px 10px; }
+  .schrittleiste button[aria-current="step"] { background: var(--akzent); border-color: var(--akzent); color: var(--weiss); }
+  .wahl { border: 0; padding: 0; margin: 0 0 12px; min-width: 0; }
+  .wahl legend { padding: 0; margin-bottom: 6px; font-size: .92rem; color: var(--schrift); font-weight: 700; }
+  .optionen { display: grid; gap: 6px; }
+  .optionen.reihe { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .optionen button { justify-content: flex-start; text-align: left; font-size: .95rem; }
+  .optionen.reihe button { justify-content: center; text-align: center; }
+  .optionen button::before {
+    content: ""; width: 13px; height: 13px; flex: 0 0 auto; border-radius: 50%;
+    border: 1.5px solid #748b82; background: var(--weiss);
+  }
+  .optionen.reihe button::before { display: none; }
+  .optionen button[aria-pressed="true"] { background: var(--auswahl); border-color: #639184; color: #004f47; }
+  .optionen button[aria-pressed="true"]::before {
+    background: var(--akzent); border-color: var(--akzent); box-shadow: inset 0 0 0 2.5px white;
+  }
+  .optionen button.richtig { border-color: var(--akzent); box-shadow: inset 4px 0 0 var(--akzent); }
+  .optionen button.falsch { border-color: #b4533a; box-shadow: inset 4px 0 0 #b4533a; }
+  .rueckmeldung { font-weight: 700; min-height: 1.2em; }
+  .rueckmeldung.gut { color: var(--akzent); }
+  .rueckmeldung.daneben { color: #a2452e; }
+  .eingaben { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 12px; margin-bottom: 10px; }
+  .eingaben label { display: grid; gap: 3px; font-size: .9rem; font-weight: 650; }
+  .eingaben input {
+    width: 100%; min-height: 42px; padding: 6px 10px; font: inherit; font-variant-numeric: tabular-nums;
+    border: 1px solid var(--linie); border-radius: 8px; background: #fff;
+  }
+  .eingaben input.ok { border-color: var(--akzent); background: #eef7f4; }
+  .eingaben input.nein { border-color: #b4533a; background: #fbf0ec; }
+  .knopfreihe { display: grid; gap: 8px; margin-bottom: 10px; }
+  .vergleich { margin: 0 0 12px; color: var(--leise); }
+  .vergleich summary { cursor: pointer; font-weight: 650; color: var(--schrift); padding-block: 6px; }
+  .vergleich p { margin: 4px 0 0; }
+  .stand { color: var(--leise); font-size: .92rem; }
+  .spielstand { display: flex; justify-content: space-between; gap: 10px; font-weight: 700; }
+  .spielstand span:last-child { color: var(--akzent); font-variant-numeric: tabular-nums; }
+  .regler { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; margin-bottom: 12px; }
+  .regler label { display: grid; gap: 2px; min-width: 0; font-size: .93rem; font-weight: 650; }
+  .regler output { white-space: nowrap; }
+  .regler .zeile { display: flex; justify-content: space-between; gap: 10px; }
+  .regler output { font-variant-numeric: tabular-nums; color: var(--leise); }
+  .regler input[type=range] { width: 100%; height: 34px; margin: 0; accent-color: var(--akzent); }
+  .hinweisMessen { margin-top: 14px; padding-top: 10px; border-top: 1px solid var(--linie); color: var(--leise); font-size: .9rem; }
+  .unten { margin-top: 14px; display: grid; gap: 4px; }
+  .unten details { color: var(--leise); font-size: .93rem; }
+  .unten summary { cursor: pointer; width: fit-content; color: var(--schrift); font-weight: 650; padding-block: 6px; }
+  .unten p, .unten ul { margin: 4px 0 8px; max-width: 90ch; }
+
+  @media (max-height: 860px) and (min-width: 861px) {
+    .rahmen { padding-top: 10px; }
+    .kopf { padding-bottom: 8px; }
+    .einleitung { display: flex; align-items: baseline; gap: 6px 18px; flex-wrap: wrap; margin: 8px 0 10px; }
+    h1 { font-size: 1.6rem; }
+    .frage { margin: 0; font-size: 1.05rem; }
+    #kette { height: 165px; }
+    #seismo { height: clamp(140px, 20vh, 200px); }
+    #foto { height: clamp(120px, 16vh, 160px); }
+  }
+  @media (max-width: 860px) {
+    .labor { grid-template-columns: 1fr; gap: 12px; }
+  }
+  @media (max-width: 490px) {
+    .rahmen { padding: 10px 8px 20px; }
+    .reiter button { font-size: .87rem; padding-inline: 9px; }
+    .vollbild-text { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+    .teilkopf, .transport { padding-inline: 10px; }
+    .seite { padding: 13px 10px; }
+  }
+</style>
+</head>
+<body>
+<div class="rahmen">
+  <header class="kopf">
+    <div class="reiter" role="tablist" aria-label="Bereich auswählen">
+      <button id="tabAuftraege" type="button" role="tab" aria-selected="true">Aufträge</button>
+      <button id="tabSpiel" type="button" role="tab" aria-selected="false" tabindex="-1">Geheime Welle</button>
+      <button id="tabErkunden" type="button" role="tab" aria-selected="false" tabindex="-1">Freies Erkunden</button>
+    </div>
+    <button id="vollbild" type="button" hidden><span class="vollbild-icon" aria-hidden="true">⛶</span><span class="vollbild-text">Vollbild</span></button>
+  </header>
+
+  <main>
+    <div class="einleitung">
+      <h1>Seismogramm-Werkstatt</h1>
+      <p class="frage">Was zeichnet eine Messstation auf?</p>
+    </div>
+
+    <div class="labor">
+      <section class="szene" aria-label="Simulation">
+        <div class="transport">
+          <button id="los" class="hauptaktion" type="button" style="min-width:86px">Start</button>
+          <button id="knips" type="button" disabled>Momentaufnahme</button>
+          <div class="rechts">
+            <label class="schalter"><input id="berg" type="checkbox"> Wellenberg zeigen</label>
+            <label class="schalter"><input id="zeitlupe" type="checkbox"> Zeitlupe</label>
+            <button id="neu" type="button">Zurücksetzen</button>
+          </div>
+        </div>
+        <div class="teil">
+          <div class="teilkopf"><strong>Boden als Teilchenkette</strong><span class="uhr">Modellzeit <span id="uhr">0,0 s</span></span></div>
+          <canvas id="kette" role="img" aria-label="Teilchenkette vom Herd nach rechts bis 40 km, mit den Stationen A und B. Eine Welle läuft vom Herd nach rechts."></canvas>
+        </div>
+        <div class="teil">
+          <div class="teilkopf"><strong>Seismogramme der Stationen</strong><span id="messSeismo">Zum Messen zweimal tippen</span></div>
+          <canvas id="seismo" role="img" aria-label="Seismogramme der Stationen A und B: Auslenkung über der Zeit von 0 bis 20 Sekunden."></canvas>
+        </div>
+        <div class="teil">
+          <div class="teilkopf"><strong id="fototitel">Momentaufnahme</strong><span id="messFoto">Zum Messen zweimal tippen</span></div>
+          <canvas id="foto" role="img" aria-label="Momentaufnahme der ganzen Kette: Auslenkung über dem Ort von 0 bis 40 Kilometer."></canvas>
+        </div>
+        <noscript><p>Öffnen Sie die Datei in einem Browser mit aktiviertem JavaScript.</p></noscript>
+      </section>
+
+      <aside class="seite" aria-label="Auftrag und Einstellungen">
+        <div id="panelAuftraege">
+          <nav class="schrittleiste" id="schrittleiste" aria-label="Aufträge"></nav>
+          <h2 id="auftragtitel"></h2>
+          <p id="auftragtext"></p>
+          <div class="optionen reihe" id="wellenwahl" style="margin-bottom:14px" hidden>
+            <button type="button" id="welle1" aria-pressed="true">Welle 1</button>
+            <button type="button" id="welle2" aria-pressed="false">Welle 2</button>
+          </div>
+          <div id="auftragEingaben"></div>
+          <fieldset class="wahl" id="auftragFrage" hidden>
+            <legend id="frageText"></legend>
+            <div class="optionen" id="optionen"></div>
+          </fieldset>
+          <p id="auftragRueck" class="rueckmeldung" role="status"></p>
+          <details class="vergleich">
+            <summary>Ergebnis zum Vergleichen</summary>
+            <p id="auftragVergleich"></p>
+          </details>
+          <button id="weiter" type="button" style="width:100%">Weiter</button>
+        </div>
+
+        <div id="panelSpiel" hidden>
+          <h2>Geheime Welle</h2>
+          <p class="spielstand"><span id="runde">Welle 1</span><span id="punkte">0 Punkte</span></p>
+          <p>Periode und Ausbreitungsgeschwindigkeit sind geheim. Bestimmen Sie sie mit Seismogrammen und Momentaufnahme. Geben Sie Ihre Werte ein.</p>
+          <div class="eingaben" id="spielEingaben"></div>
+          <div class="knopfreihe">
+            <button id="spielPruefen" class="hauptaktion" type="button">Prüfen</button>
+            <button id="spielNeu" type="button">Neue geheime Welle</button>
+          </div>
+          <p id="spielRueck" class="rueckmeldung" role="status"></p>
+          <p class="stand">Ein Punkt je Wert, der höchstens 10 % abweicht. Ein Zusatzpunkt, wenn alle vier stimmen. Jede Welle zählt einmal.</p>
+        </div>
+
+        <div id="panelErkunden" hidden>
+          <h2>Freies Erkunden</h2>
+          <div class="regler">
+            <label><span class="zeile"><span>Periode T</span><output id="ausT"></output></span>
+              <input id="reglerT" type="range" min="0.5" max="3" step="0.1" value="2"></label>
+            <label><span class="zeile"><span>Ausbreitungs&shy;geschwindigkeit c</span><output id="ausC"></output></span>
+              <input id="reglerC" type="range" min="2" max="6" step="0.5" value="3.5"></label>
+          </div>
+          <p class="stand">Die Stationen lassen sich in der Teilchenkette verschieben.</p>
+        </div>
+
+        <p class="hinweisMessen">Messen: In ein Diagramm tippen setzt die erste Linie, ein zweites Tippen die zweite. Angezeigt wird der Abstand. Ein drittes Tippen beginnt neu.</p>
+      </aside>
+    </div>
+
+    <div class="unten">
+      <details>
+        <summary>Zum Modell</summary>
+        <p>Die Kugeln stehen für Bodenteilchen. Der Herd schwingt gleichmäßig mit einer einzigen Periode, deshalb ist die Welle eine Sinuswelle. Die Auslenkung ist stark vergrößert und quer zur Laufrichtung gezeichnet. In welche Richtung der Boden an einer echten Station schwingt, zeigt das Modell nicht. Ein echtes Beben ist eine Mischung vieler Frequenzen, und seine Wellen werden mit der Entfernung schwächer. Beides lässt das Modell weg.</p>
+      </details>
+      <details>
+        <summary>Musterfassung zum Vergleichen</summary>
+        <ul>
+          <li><strong>Seismogramm:</strong> die Bewegung an einem Ort im Lauf der Zeit. Daraus liest man die Periode T ab, die Dauer einer ganzen Schwingung. Die Frequenz ist f = 1/T.</li>
+          <li><strong>Momentaufnahme:</strong> die ganze Welle zu einem Zeitpunkt. Daraus liest man die Wellenlänge λ ab, den Abstand zweier Wellenberge.</li>
+          <li>In einer Periode läuft die Welle genau eine Wellenlänge weit. Deshalb gilt c = λ/T = λ · f.</li>
+          <li>Schnelles Rütteln bedeutet eine große Frequenz, langsames Schwanken eine kleine.</li>
+        </ul>
+      </details>
+    </div>
+  </main>
+</div>
+
+<script>
+(() => {
+  const $ = id => document.getElementById(id);
+  const F = {
+    text: '#162e2c', leise: '#4a605d', akzent: '#005e55', linie: '#c9d6d2', raster: '#e3ebe7',
+    teilchen: '#7b8f88', welle: '#984218', A: '#1c6eae', B: '#a3418a', herd: '#b4533a'
+  };
+  const zahl = (v, d = 1) => v.toFixed(d).replace('.', ',');
+  const LAENGE = 40;      // km
+  const DAUER = 20;       // s Aufzeichnung
+
+  // Zustand
+  let modus = 'auftraege';
+  let T = 2, c = 3.5;
+  let stationen = [{ name: 'A', x: 14, farbe: F.A }, { name: 'B', x: 28, farbe: F.B }];
+  let verschiebbar = false;
+  let zeit = 0, laeuft = false, vorher = null;
+  let fotoZeit = null;
+  const mess = { seismo: [], foto: [] };
+
+  const auslenkung = (x, t) => {
+    if (t < x / c) return 0;
+    return Math.sin(2 * Math.PI * (t / T - x / (c * T)));
+  };
+
+  // Leinwände
+  const leinwand = {};
+  for (const id of ['kette', 'seismo', 'foto']) {
+    const el = $(id);
+    leinwand[id] = { el, g: el.getContext('2d'), b: 0, h: 0, pv: 1 };
+  }
+  function groesse() {
+    for (const l of Object.values(leinwand)) {
+      const r = l.el.getBoundingClientRect();
+      l.pv = Math.min(3, window.devicePixelRatio || 1);
+      l.b = r.width; l.h = r.height;
+      l.el.width = Math.round(l.b * l.pv);
+      l.el.height = Math.round(l.h * l.pv);
+    }
+  }
+  const RAND_L = 46, RAND_R = 22;
+  const xPix = (l, x) => RAND_L + (l.b - RAND_L - RAND_R) * x / LAENGE;
+  const xAusPix = (l, px) => (px - RAND_L) / (l.b - RAND_L - RAND_R) * LAENGE;
+  const tPix = (l, t) => RAND_L + (l.b - RAND_L - RAND_R) * t / DAUER;
+  const tAusPix = (l, px) => (px - RAND_L) / (l.b - RAND_L - RAND_R) * DAUER;
+
+  function schrift(g, t, x, y, farbe = F.text, groesse = 12, gewicht = 650, ausrichtung = 'center', basis = 'middle') {
+    g.fillStyle = farbe;
+    g.font = `${gewicht} ${groesse}px system-ui, -apple-system, "Segoe UI", sans-serif`;
+    g.textAlign = ausrichtung; g.textBaseline = basis;
+    g.fillText(t, x, y);
+  }
+
+  function zeichneKette() {
+    const l = leinwand.kette, g = l.g;
+    g.setTransform(l.pv, 0, 0, l.pv, 0, 0);
+    g.clearRect(0, 0, l.b, l.h);
+    const y0 = l.h * 0.38, amp = Math.min(30, l.h * 0.16);
+    // Ruhelage
+    g.strokeStyle = F.raster; g.lineWidth = 1;
+    g.beginPath(); g.moveTo(xPix(l, 0), y0); g.lineTo(xPix(l, LAENGE), y0); g.stroke();
+    // Welle als Linie
+    g.strokeStyle = '#c9a48c'; g.lineWidth = 1.6;
+    g.beginPath();
+    for (let px = xPix(l, 0); px <= xPix(l, LAENGE); px += 1) {
+      const x = xAusPix(l, px);
+      const y = y0 - amp * auslenkung(x, zeit);
+      if (px === xPix(l, 0)) g.moveTo(px, y); else g.lineTo(px, y);
+    }
+    g.stroke();
+    // Teilchen: mindestens vier je Wellenlänge, sonst eines je Kilometer
+    const lambda = c * T;
+    const abstand = lambda / Math.max(4, Math.round(lambda));
+    const radius = abstand < 0.7 ? 2.4 : 3.2;
+    for (let x = 0; x <= LAENGE + 1e-9; x += abstand) {
+      const px = xPix(l, x), y = y0 - amp * auslenkung(x, zeit);
+      g.beginPath(); g.arc(px, y, radius, 0, 2 * Math.PI);
+      g.fillStyle = F.teilchen; g.fill();
+    }
+    // erster Wellenberg, läuft eine Viertelwellenlänge hinter der Front
+    if ($('berg').checked && zeit >= T / 4) {
+      const xb = c * (zeit - T / 4);
+      if (xb <= LAENGE) {
+        const px = xPix(l, xb), yb = y0 - amp - 8;
+        g.beginPath(); g.moveTo(px, yb); g.lineTo(px - 7, yb - 11); g.lineTo(px + 7, yb - 11); g.closePath();
+        g.fillStyle = F.welle; g.fill();
+        schrift(g, 'Wellenberg', px, yb - 19, F.welle, 11.5, 700);
+      }
+    }
+    // Herd
+    const hx = xPix(l, 0);
+    g.save(); g.translate(hx, y0 + amp + 18);
+    g.beginPath();
+    for (let i = 0; i < 10; i++) {
+      const r = i % 2 ? 4 : 9, a = -Math.PI / 2 + i * Math.PI / 5;
+      g.lineTo(r * Math.cos(a), r * Math.sin(a));
+    }
+    g.closePath(); g.fillStyle = F.herd; g.fill(); g.restore();
+    schrift(g, 'Herd', hx, y0 + amp + 38, F.herd, 12, 700);
+    // Stationen
+    for (const s of stationen) {
+      const px = xPix(l, s.x), y = y0 - amp * auslenkung(s.x, zeit);
+      g.beginPath(); g.arc(px, y, 6, 0, 2 * Math.PI);
+      g.fillStyle = s.farbe; g.fill();
+      g.strokeStyle = '#fff'; g.lineWidth = 2; g.stroke();
+      const yd = y0 + amp + 14;
+      g.beginPath(); g.moveTo(px, yd - 9); g.lineTo(px - 9, yd + 7); g.lineTo(px + 9, yd + 7); g.closePath();
+      g.fillStyle = s.farbe; g.fill();
+      schrift(g, `${s.name} · ${zahl(s.x, s.x % 1 ? 1 : 0)} km`, px, yd + 21, s.farbe, 12, 700);
+    }
+    // Ortsachse
+    const ya = l.h - 10;
+    g.strokeStyle = F.linie; g.lineWidth = 1;
+    g.beginPath(); g.moveTo(xPix(l, 0), ya - 6); g.lineTo(xPix(l, LAENGE), ya - 6); g.stroke();
+    for (let x = 0; x <= LAENGE; x += 5) {
+      g.beginPath(); g.moveTo(xPix(l, x), ya - 9); g.lineTo(xPix(l, x), ya - 3); g.stroke();
+    }
+    schrift(g, '0 km', xPix(l, 0), ya + 1, F.leise, 10.5, 600, 'left');
+    schrift(g, '40 km', xPix(l, LAENGE), ya + 1, F.leise, 10.5, 600, 'right');
+  }
+
+  function achseZeit(l, g, yUnten) {
+    g.strokeStyle = F.linie; g.lineWidth = 1;
+    g.beginPath(); g.moveTo(tPix(l, 0), yUnten); g.lineTo(tPix(l, DAUER), yUnten); g.stroke();
+    for (let t = 0; t <= DAUER; t += 1) {
+      const px = tPix(l, t);
+      g.beginPath(); g.moveTo(px, yUnten); g.lineTo(px, yUnten + (t % 2 ? 3 : 6)); g.stroke();
+      if (t === DAUER) schrift(g, t + ' s', px + 6, yUnten + 14, F.leise, 10.5, 650, 'right');
+      else if (t % 2 === 0) schrift(g, String(t), px, yUnten + 14, F.leise, 10.5, 600);
+    }
+  }
+
+  function achseOrt(l, g, yUnten) {
+    g.strokeStyle = F.linie; g.lineWidth = 1;
+    g.beginPath(); g.moveTo(xPix(l, 0), yUnten); g.lineTo(xPix(l, LAENGE), yUnten); g.stroke();
+    for (let x = 0; x <= LAENGE; x += 1) {
+      const px = xPix(l, x);
+      g.beginPath(); g.moveTo(px, yUnten); g.lineTo(px, yUnten + (x % 5 ? 3 : 6)); g.stroke();
+      if (x === LAENGE) schrift(g, x + ' km', px + 6, yUnten + 14, F.leise, 10.5, 650, 'right');
+      else if (x % 5 === 0) schrift(g, String(x), px, yUnten + 14, F.leise, 10.5, 600);
+    }
+  }
+
+  function rasterLinien(l, g, yo, yu, schritte, pix) {
+    g.strokeStyle = F.raster; g.lineWidth = 1;
+    g.beginPath();
+    for (const v of schritte) { const px = pix(l, v); g.moveTo(px, yo); g.lineTo(px, yu); }
+    g.stroke();
+  }
+
+  function messlinien(l, g, werte, yo, yu, pix, einheit, zeichen) {
+    if (!werte.length) return;
+    g.save();
+    g.strokeStyle = F.text; g.lineWidth = 1.4; g.setLineDash([5, 4]);
+    werte.forEach(v => { const px = pix(l, v); g.beginPath(); g.moveTo(px, yo); g.lineTo(px, yu); g.stroke(); });
+    g.restore();
+    werte.forEach((v, i) => schrift(g, zahl(v) + ' ' + einheit, pix(l, v) + (i ? 4 : -4), yo + 7, F.text, 11, 700, i ? 'left' : 'right'));
+    if (werte.length === 2) {
+      const a = pix(l, werte[0]), b = pix(l, werte[1]);
+      const ym = yo + 22;
+      g.strokeStyle = F.text; g.lineWidth = 1.4;
+      g.beginPath(); g.moveTo(a, ym); g.lineTo(b, ym); g.stroke();
+      const d = Math.abs(werte[1] - werte[0]);
+      const txt = `${zeichen} = ${zahl(d)} ${einheit}`;
+      g.font = '800 12.5px system-ui, sans-serif';
+      const w = g.measureText(txt).width + 10;
+      const mx = Math.max(w / 2 + 2, Math.min(l.b - w / 2 - 2, (a + b) / 2));
+      g.fillStyle = 'rgba(255,255,255,.92)'; g.fillRect(mx - w / 2, ym - 9, w, 18);
+      schrift(g, txt, mx, ym, F.text, 12.5, 800);
+    }
+  }
+
+  function zeichneSeismo() {
+    const l = leinwand.seismo, g = l.g;
+    g.setTransform(l.pv, 0, 0, l.pv, 0, 0);
+    g.clearRect(0, 0, l.b, l.h);
+    const yUnten = l.h - 22;
+    const streifen = (yUnten - 8) / stationen.length;
+    const ticks = Array.from({ length: DAUER + 1 }, (_, i) => i);
+    rasterLinien(l, g, 6, yUnten, ticks, tPix);
+    stationen.forEach((s, i) => {
+      const ym = 8 + streifen * (i + 0.5);
+      const amp = streifen * 0.36;
+      g.strokeStyle = '#d5dfdb'; g.lineWidth = 1;
+      g.beginPath(); g.moveTo(tPix(l, 0), ym); g.lineTo(tPix(l, DAUER), ym); g.stroke();
+      schrift(g, s.name, 18, ym - 7, s.farbe, 15, 800);
+      schrift(g, zahl(s.x, s.x % 1 ? 1 : 0) + ' km', 18, ym + 9, s.farbe, 10, 650);
+      g.strokeStyle = s.farbe; g.lineWidth = 2;
+      g.beginPath();
+      const bis = Math.min(zeit, DAUER);
+      const schrittT = DAUER / (l.b - RAND_L - RAND_R) * 0.5;
+      for (let t = 0; t <= bis + 1e-9; t += schrittT) {
+        const px = tPix(l, t), y = ym - amp * auslenkung(s.x, t);
+        if (t === 0) g.moveTo(px, y); else g.lineTo(px, y);
+      }
+      g.stroke();
+      if (zeit > 0 && zeit < DAUER) {
+        g.beginPath(); g.arc(tPix(l, bis), ym - amp * auslenkung(s.x, bis), 3.5, 0, 2 * Math.PI);
+        g.fillStyle = s.farbe; g.fill();
+      }
+    });
+    achseZeit(l, g, yUnten);
+    messlinien(l, g, mess.seismo, 6, yUnten, tPix, 's', 'Δt');
+  }
+
+  function zeichneFoto() {
+    const l = leinwand.foto, g = l.g;
+    g.setTransform(l.pv, 0, 0, l.pv, 0, 0);
+    g.clearRect(0, 0, l.b, l.h);
+    const yUnten = l.h - 22;
+    if (fotoZeit === null) {
+      schrift(g, 'Noch keine Momentaufnahme. Halten Sie die laufende Welle fest.', l.b / 2, yUnten / 2 + 4, F.leise, 13, 600);
+      achseOrt(l, g, yUnten);
+      return;
+    }
+    const ticks = Array.from({ length: LAENGE + 1 }, (_, i) => i);
+    rasterLinien(l, g, 6, yUnten, ticks, xPix);
+    const ym = (6 + yUnten) / 2, amp = (yUnten - 6) * 0.36;
+    g.strokeStyle = '#d5dfdb'; g.lineWidth = 1;
+    g.beginPath(); g.moveTo(xPix(l, 0), ym); g.lineTo(xPix(l, LAENGE), ym); g.stroke();
+    g.strokeStyle = F.welle; g.lineWidth = 2.2;
+    g.beginPath();
+    for (let px = xPix(l, 0); px <= xPix(l, LAENGE); px += 1) {
+      const y = ym - amp * auslenkung(xAusPix(l, px), fotoZeit);
+      if (px === xPix(l, 0)) g.moveTo(px, y); else g.lineTo(px, y);
+    }
+    g.stroke();
+    for (const s of stationen) {
+      const px = xPix(l, s.x);
+      g.beginPath(); g.moveTo(px, yUnten); g.lineTo(px - 5, yUnten - 8); g.lineTo(px + 5, yUnten - 8); g.closePath();
+      g.fillStyle = s.farbe; g.fill();
+    }
+    achseOrt(l, g, yUnten);
+    messlinien(l, g, mess.foto, 6, yUnten, xPix, 'km', 'Δx');
+  }
+
+  function zeichne() {
+    zeichneKette(); zeichneSeismo(); zeichneFoto();
+    $('uhr').textContent = zahl(Math.min(zeit, DAUER)) + ' s';
+    $('fototitel').textContent = fotoZeit === null ? 'Momentaufnahme' : `Momentaufnahme bei t = ${zahl(fotoZeit)} s`;
+  }
+
+  // Bedienung
+  function setzeLaeuft(an) {
+    laeuft = an;
+    $('los').textContent = an ? 'Pause' : zeit >= DAUER ? 'Ende' : zeit > 0 ? 'Weiter' : 'Start';
+    $('los').disabled = !an && zeit >= DAUER;
+    $('knips').disabled = zeit <= 0;
+  }
+  function zuruecksetzen() {
+    zeit = 0; fotoZeit = null; mess.seismo = []; mess.foto = [];
+    setzeLaeuft(false);
+    zeichne();
+  }
+  $('los').addEventListener('click', () => setzeLaeuft(!laeuft));
+  $('neu').addEventListener('click', zuruecksetzen);
+  $('knips').addEventListener('click', () => { fotoZeit = zeit; mess.foto = []; zeichne(); });
+
+  // Messen durch Tippen
+  function messHandler(id, umrechnen, max) {
+    const l = leinwand[id];
+    l.el.addEventListener('pointerdown', ev => {
+      if (id === 'foto' && fotoZeit === null) return;
+      const r = l.el.getBoundingClientRect();
+      const v = Math.max(0, Math.min(max, umrechnen(l, ev.clientX - r.left)));
+      const liste = mess[id];
+      if (liste.length >= 2) mess[id] = [v]; else liste.push(v);
+      zeichne();
+    });
+  }
+  messHandler('seismo', tAusPix, DAUER);
+  messHandler('foto', xAusPix, LAENGE);
+
+  // Stationen verschieben
+  let gezogen = null;
+  const kette = leinwand.kette;
+  kette.el.addEventListener('pointerdown', ev => {
+    if (!verschiebbar) return;
+    const r = kette.el.getBoundingClientRect();
+    const px = ev.clientX - r.left;
+    let best = null, d = 28;
+    for (const s of stationen) { const dd = Math.abs(xPix(kette, s.x) - px); if (dd < d) { d = dd; best = s; } }
+    if (best) { gezogen = best; kette.el.setPointerCapture(ev.pointerId); ev.preventDefault(); }
+  });
+  kette.el.addEventListener('pointermove', ev => {
+    if (!gezogen) return;
+    const r = kette.el.getBoundingClientRect();
+    let x = Math.round(xAusPix(kette, ev.clientX - r.left));
+    gezogen.x = Math.max(1, Math.min(LAENGE, x));
+    zeichne();
+  });
+  const loslassen = () => { gezogen = null; };
+  kette.el.addEventListener('pointerup', loslassen);
+  kette.el.addEventListener('pointercancel', loslassen);
+
+  // Aufträge
+  const AUFTRAEGE = [
+    {
+      titel: 'Was zeichnet Station A auf?',
+      text: 'Station A steht 14 km vom Herd entfernt. Vermuten Sie, was sie in den ersten 20 s aufzeichnet, und skizzieren Sie es. Starten Sie dann die Welle und vergleichen Sie.',
+      frage: 'Was zeigt die Linie im Seismogramm?',
+      optionen: ['Die Form des Bodens zwischen Herd und Station.', 'Wie sich der Boden an der Station im Lauf der Zeit bewegt.', 'Den Weg, den die Welle vom Herd zur Station zurücklegt.'],
+      richtig: 1,
+      vergleich: 'Bis die Welle ankommt, zeichnet die Station eine gerade Linie. Ab der Ankunft nach 4 s schwingt der Boden an der Station hin und her, und die Station schreibt diese Bewegung über der Zeit auf. Ein Seismogramm zeigt also die Bewegung an einem Ort im Lauf der Zeit.'
+    },
+    {
+      titel: 'Momentaufnahme oder Seismogramm?',
+      text: 'Halten Sie die laufende Welle mit „Momentaufnahme“ fest. Vergleichen Sie die Momentaufnahme mit dem Seismogramm von Station A.',
+      frage: 'Beide Bilder sehen aus wie Sinuskurven. Was unterscheidet sie?',
+      optionen: ['Die Momentaufnahme zeigt viele Orte zu einem Zeitpunkt, das Seismogramm einen Ort zu vielen Zeitpunkten.', 'Die Momentaufnahme zeigt die Bewegung einer Station, das Seismogramm die Form des Bodens.', 'Nichts, beide zeigen dasselbe.'],
+      richtig: 0,
+      vergleich: 'Die Momentaufnahme ist ein Bild der ganzen Kette zu einem Zeitpunkt, ihre Achse ist der Ort in km. Das Seismogramm ist die Aufzeichnung an einem Ort, seine Achse ist die Zeit in s. Hinter der Wellenfront ist die Kette in der Momentaufnahme noch in Ruhe. Im Seismogramm entspricht dem der gerade Abschnitt vor der Ankunft.'
+    },
+    {
+      titel: 'Periode und Wellenlänge',
+      text: 'Bestimmen Sie im Seismogramm die Periode T, die Dauer einer ganzen Schwingung, und in der Momentaufnahme die Wellenlänge λ, den Abstand zweier Wellenberge. Berechnen Sie die Frequenz f.',
+      eingaben: [['T', 'T in s', 2], ['f', 'f in Hz', 0.5], ['l', 'λ in km', 7]],
+      vergleich: 'Periode T = 2 s, Frequenz f = 1/T = 0,5 Hz, Wellenlänge λ = 7 km.'
+    },
+    {
+      titel: 'Wie weit kommt die Welle in einer Periode?',
+      text: 'Bestimmen Sie aus den Ankunftszeiten bei Station A und B, wie schnell die Welle läuft. Berechnen Sie, wie weit sie in einer Periode kommt, und vergleichen Sie mit der Wellenlänge. Stellen Sie eine Formel für c auf, in der nur λ und T oder λ und f vorkommen.',
+      eingaben: [['c', 'c in km/s', 3.5], ['s', 'Weg in einer Periode in km', 7]],
+      vergleich: 'Die Welle kommt bei A nach 4 s an, bei B nach 8 s. Für die 14 km von A nach B braucht sie 4 s, also c = 14 km / 4 s = 3,5 km/s. In einer Periode von 2 s kommt sie 7 km weit, genau eine Wellenlänge. Deshalb gilt c = λ/T = λ · f = 7 km · 0,5 Hz = 3,5 km/s.'
+    },
+    {
+      titel: 'Rütteln oder Schwanken?',
+      text: 'Beide Wellen laufen gleich schnell. Lassen Sie erst Welle 1, dann Welle 2 laufen und beobachten Sie Station A.',
+      wellen: true,
+      frage: 'Welche Welle spürt man an der Station als schnelles Rütteln?',
+      optionen: ['Welle 1. Sie hat die größere Frequenz.', 'Welle 2. Sie hat die größere Frequenz.', 'Welle 1. Sie hat die kleinere Frequenz.'],
+      richtig: 0,
+      vergleich: 'Welle 1 hat die Periode 0,5 s und damit die Frequenz 2 Hz: Der Boden schwingt zweimal pro Sekunde hin und her, das ist schnelles Rütteln. Welle 2 hat die Periode 3 s, also etwa 0,33 Hz: langsames Schwanken. Die Frage „schnelles Rütteln oder langsames Schwanken?“ ist also eine Frage nach der Frequenz.'
+    }
+  ];
+  let auftrag = 0;
+
+  function lesen(str) {
+    const v = Number(String(str).replace(',', '.').trim());
+    return str.trim() === '' || !Number.isFinite(v) ? null : v;
+  }
+  const nahe = (v, w) => v !== null && Math.abs(v - w) <= 0.1 * Math.abs(w);
+
+  function baueEingaben(box, liste, praefix) {
+    box.replaceChildren();
+    if (!liste) return;
+    box.className = 'eingaben';
+    for (const [schluessel, beschriftung] of liste) {
+      const label = document.createElement('label');
+      label.textContent = beschriftung;
+      const inp = document.createElement('input');
+      inp.type = 'text'; inp.inputMode = 'decimal'; inp.autocomplete = 'off';
+      inp.id = praefix + schluessel;
+      label.append(inp);
+      box.append(label);
+    }
+  }
+
+  function zeigeAuftrag(i) {
+    auftrag = i;
+    const a = AUFTRAEGE[i];
+    T = 2; c = 3.5;
+    stationen = [{ name: 'A', x: 14, farbe: F.A }, { name: 'B', x: 28, farbe: F.B }];
+    if (a.wellen) { waehleWelle(1); }
+    $('wellenwahl').hidden = !a.wellen;
+    $('auftragtitel').textContent = `Auftrag ${i + 1} · ${a.titel}`;
+    $('auftragtext').textContent = a.text;
+    $('auftragVergleich').textContent = a.vergleich;
+    $('auftragRueck').textContent = ''; $('auftragRueck').className = 'rueckmeldung';
+    $('auftragFrage').hidden = !a.frage;
+    const box = $('optionen');
+    box.replaceChildren();
+    if (a.frage) {
+      $('frageText').textContent = a.frage;
+      a.optionen.forEach((t, j) => {
+        const b = document.createElement('button');
+        b.type = 'button'; b.textContent = t; b.setAttribute('aria-pressed', 'false');
+        b.addEventListener('click', () => {
+          box.querySelectorAll('button').forEach((x, m) => { x.setAttribute('aria-pressed', String(m === j)); x.classList.remove('richtig', 'falsch'); });
+          const gut = j === a.richtig;
+          b.classList.add(gut ? 'richtig' : 'falsch');
+          $('auftragRueck').className = 'rueckmeldung ' + (gut ? 'gut' : 'daneben');
+          $('auftragRueck').textContent = gut ? 'Stimmt.' : 'Das passt nicht zur Simulation. Schauen Sie noch einmal hin.';
+        });
+        box.append(b);
+      });
+    }
+    const ein = $('auftragEingaben');
+    baueEingaben(ein, a.eingaben, 'auf');
+    if (a.eingaben) {
+      const knopf = document.createElement('button');
+      knopf.type = 'button'; knopf.className = 'hauptaktion'; knopf.textContent = 'Prüfen';
+      knopf.style.gridColumn = '1 / -1';
+      knopf.addEventListener('click', () => {
+        let alle = true, leer = false;
+        for (const [k, , w] of a.eingaben) {
+          const inp = $('auf' + k);
+          const v = lesen(inp.value);
+          if (v === null) { leer = true; alle = false; inp.className = ''; continue; }
+          const ok = nahe(v, w);
+          inp.className = ok ? 'ok' : 'nein';
+          if (!ok) alle = false;
+        }
+        $('auftragRueck').className = 'rueckmeldung ' + (alle ? 'gut' : 'daneben');
+        $('auftragRueck').textContent = alle ? 'Alle Werte stimmen.' : leer ? 'Es fehlen noch Werte.' : 'Rot markierte Werte weichen mehr als 10 % ab.';
+      });
+      ein.append(knopf);
+    }
+    $('weiter').textContent = i < AUFTRAEGE.length - 1 ? `Weiter zu Auftrag ${i + 2}` : 'Zur geheimen Welle';
+    const nav = $('schrittleiste');
+    nav.replaceChildren();
+    AUFTRAEGE.forEach((x, j) => {
+      const b = document.createElement('button');
+      b.type = 'button'; b.textContent = String(j + 1);
+      b.setAttribute('aria-label', `Auftrag ${j + 1}: ${x.titel}`);
+      if (j === i) b.setAttribute('aria-current', 'step');
+      b.addEventListener('click', () => zeigeAuftrag(j));
+      nav.append(b);
+    });
+    history.replaceState(null, '', '#auftrag' + (i + 1));
+    zuruecksetzen();
+  }
+  $('weiter').addEventListener('click', () => {
+    if (auftrag < AUFTRAEGE.length - 1) zeigeAuftrag(auftrag + 1);
+    else wechsle('spiel');
+  });
+  function waehleWelle(n) {
+    T = n === 1 ? 0.5 : 3; c = 3.5;
+    $('welle1').setAttribute('aria-pressed', String(n === 1));
+    $('welle2').setAttribute('aria-pressed', String(n === 2));
+  }
+  $('welle1').addEventListener('click', () => { waehleWelle(1); zuruecksetzen(); });
+  $('welle2').addEventListener('click', () => { waehleWelle(2); zuruecksetzen(); });
+
+  // Geheime Welle
+  const PERIODEN = [0.5, 0.8, 1, 1.25, 1.5, 2, 2.5];
+  const GESCHW = [2, 2.5, 3, 3.5, 4, 5, 6];
+  let spielNr = 0, spielPunkte = 0, gewertet = false, geheim = null;
+  const SPIELFELDER = [['T', 'T in s'], ['f', 'f in Hz'], ['l', 'λ in km'], ['c', 'c in km/s']];
+  baueEingaben($('spielEingaben'), SPIELFELDER, 'sp');
+  const punkteText = z => z === 1 ? '1 Punkt' : z + ' Punkte';
+  function neueGeheimeWelle() {
+    let t, v;
+    do {
+      t = PERIODEN[Math.floor(Math.random() * PERIODEN.length)];
+      v = GESCHW[Math.floor(Math.random() * GESCHW.length)];
+    } while (t * v < 2 || t * v > 12 || (geheim && geheim.T === t && geheim.c === v));
+    geheim = { T: t, c: v };
+    T = t; c = v;
+    const a = 4 + Math.round(Math.random() * 8);
+    const b = a + 8 + Math.round(Math.random() * 10);
+    stationen = [{ name: 'A', x: a, farbe: F.A }, { name: 'B', x: Math.min(LAENGE - 2, b), farbe: F.B }];
+    spielNr++; gewertet = false;
+    $('runde').textContent = `Welle ${spielNr}`;
+    $('punkte').textContent = punkteText(spielPunkte);
+    $('spielRueck').textContent = ''; $('spielRueck').className = 'rueckmeldung';
+    for (const [k] of SPIELFELDER) { $('sp' + k).value = ''; $('sp' + k).className = ''; }
+    zuruecksetzen();
+  }
+  $('spielPruefen').addEventListener('click', () => {
+    const soll = { T: geheim.T, f: 1 / geheim.T, l: geheim.T * geheim.c, c: geheim.c };
+    let treffer = 0, leer = 0;
+    for (const [k] of SPIELFELDER) {
+      const inp = $('sp' + k);
+      const v = lesen(inp.value);
+      if (v === null) { leer++; inp.className = ''; continue; }
+      const ok = nahe(v, soll[k]);
+      inp.className = ok ? 'ok' : 'nein';
+      if (ok) treffer++;
+    }
+    if (leer) {
+      $('spielRueck').className = 'rueckmeldung daneben';
+      $('spielRueck').textContent = 'Geben Sie alle vier Werte ein.';
+      return;
+    }
+    const neu = treffer + (treffer === 4 ? 1 : 0);
+    if (!gewertet) { spielPunkte += neu; gewertet = true; }
+    $('punkte').textContent = punkteText(spielPunkte);
+    $('spielRueck').className = 'rueckmeldung ' + (treffer === 4 ? 'gut' : 'daneben');
+    $('spielRueck').textContent = treffer === 4
+      ? `Alle vier stimmen: ${punkteText(neu)}. Geheim waren T = ${zahl(soll.T, 2)} s und c = ${zahl(soll.c)} km/s.`
+      : `${treffer} von 4 Werten stimmen${gewertet && neu !== treffer ? '' : ''}. Rot markierte Werte weichen mehr als 10 % ab.`;
+  });
+  $('spielNeu').addEventListener('click', neueGeheimeWelle);
+
+  // Freies Erkunden
+  function erkundenWerte() {
+    $('ausT').textContent = zahl(T) + ' s';
+    $('ausC').textContent = zahl(c) + ' km/s';
+  }
+  $('reglerT').addEventListener('input', e => { T = Number(e.target.value); erkundenWerte(); zuruecksetzen(); });
+  $('reglerC').addEventListener('input', e => { c = Number(e.target.value); erkundenWerte(); zuruecksetzen(); });
+
+  // Reiter
+  const reiter = { auftraege: $('tabAuftraege'), spiel: $('tabSpiel'), erkunden: $('tabErkunden') };
+  function wechsle(neu) {
+    modus = neu;
+    for (const [name, b] of Object.entries(reiter)) {
+      b.setAttribute('aria-selected', String(name === neu));
+      b.tabIndex = name === neu ? 0 : -1;
+    }
+    $('panelAuftraege').hidden = neu !== 'auftraege';
+    $('panelSpiel').hidden = neu !== 'spiel';
+    $('panelErkunden').hidden = neu !== 'erkunden';
+    verschiebbar = neu !== 'auftraege';
+    if (neu === 'auftraege') zeigeAuftrag(auftrag);
+    if (neu === 'spiel') { neueGeheimeWelle(); history.replaceState(null, '', '#spiel'); }
+    if (neu === 'erkunden') {
+      T = Number($('reglerT').value); c = Number($('reglerC').value);
+      stationen = [{ name: 'A', x: 14, farbe: F.A }, { name: 'B', x: 28, farbe: F.B }];
+      erkundenWerte(); zuruecksetzen();
+      history.replaceState(null, '', '#erkunden');
+    }
+  }
+  for (const [name, b] of Object.entries(reiter)) b.addEventListener('click', () => wechsle(name));
+  document.querySelector('.reiter').addEventListener('keydown', ev => {
+    const namen = Object.keys(reiter);
+    const i = namen.indexOf(modus);
+    if (ev.key === 'ArrowRight' || ev.key === 'ArrowLeft') {
+      const j = (i + (ev.key === 'ArrowRight' ? 1 : namen.length - 1)) % namen.length;
+      wechsle(namen[j]); reiter[namen[j]].focus(); ev.preventDefault();
+    }
+  });
+
+  // Ablauf
+  function schritt(jetzt) {
+    const dt = vorher === null ? 0 : Math.min(0.1, (jetzt - vorher) / 1000);
+    vorher = jetzt;
+    if (laeuft) {
+      zeit += dt * ($('zeitlupe').checked ? 0.25 : 1);
+      if (zeit >= DAUER) { zeit = DAUER; setzeLaeuft(false); }
+      $('knips').disabled = false;
+    }
+    zeichne();
+    requestAnimationFrame(schritt);
+  }
+  new ResizeObserver(() => { groesse(); zeichne(); }).observe(document.querySelector('.szene'));
+  groesse();
+
+  if (document.fullscreenEnabled) {
+    const vb = $('vollbild');
+    vb.hidden = false;
+    vb.onclick = async () => {
+      try {
+        if (document.fullscreenElement) await document.exitFullscreen();
+        else await document.documentElement.requestFullscreen();
+      } catch { vb.hidden = true; }
+    };
+    document.addEventListener('fullscreenchange', () => {
+      vb.querySelector('.vollbild-text').textContent = document.fullscreenElement ? 'Vollbild beenden' : 'Vollbild';
+    });
+  }
+
+  const h = location.hash.toLowerCase();
+  const m = h.match(/^#auftrag([1-5])$/);
+  if (h === '#spiel') wechsle('spiel');
+  else if (h === '#erkunden') wechsle('erkunden');
+  else { auftrag = m ? Number(m[1]) - 1 : 0; wechsle('auftraege'); }
+  requestAnimationFrame(schritt);
+})();
+</script>
+</body>
+</html>

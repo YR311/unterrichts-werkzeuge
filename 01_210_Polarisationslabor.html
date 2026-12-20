@@ -1,0 +1,1122 @@
+<!doctype html>
+<!--
+  Reihe 01, BGY 24a/b/e, 21.12.2026. Polarisationslabor: Lampe, Display oder
+  Navi, bis zu drei Polarisationsfolien, Schirm. Drei Richtungen farbig:
+  Ausbreitungsrichtung, Schwingungsrichtung, Durchlassrichtung.
+  Reiter „Stufen“: fünf Stufen, jeweils erst Vorhersage, dann Vorführung,
+  dann Prüfung mit echten Folien. Reiter „Detektivspiel“: geheime
+  Schwingungs- oder Durchlassrichtung finden, Punkte je Runde. Reiter
+  „Freies Labor“. Die Simulation ersetzt den Versuch mit echten Folien
+  nicht, sie macht die Richtungen sichtbar. Eigenständig und offline
+  lauffähig. Direkt aufrufbar: #stufe1 … #stufe5, #spiel, #labor.
+-->
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Polarisationslabor</title>
+<style>
+  :root {
+    color-scheme: light;
+    --papier: #f0f3f1;
+    --weiss: #fff;
+    --schrift: #162e2c;
+    --leise: #4a605d;
+    --linie: #c9d6d2;
+    --akzent: #005e55;
+    --auswahl: #e0f0eb;
+    --bernstein: #984218;
+    --schwingung: #b5541e;
+    --durchlass: #00796b;
+    --ausbreitung: #1c6eae;
+    --fokus: #1c6eae;
+    --radius: 18px;
+    font: 16px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif;
+  }
+
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  body { margin: 0; color: var(--schrift); background: var(--papier); }
+  .rahmen { max-width: 1680px; margin: auto; padding: 16px clamp(14px, 3vw, 48px) 28px; }
+  .kopf {
+    display: flex; align-items: center; justify-content: space-between;
+    gap: 12px; padding-bottom: 14px; border-bottom: 1px solid var(--linie);
+  }
+
+  button {
+    display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+    min-height: 44px; padding: 8px 13px; font: inherit; font-weight: 650;
+    line-height: 1.2; text-align: center; border: 1px solid var(--linie);
+    border-radius: 9px; color: var(--schrift); background: var(--weiss); cursor: pointer;
+  }
+  button:hover { border-color: var(--akzent); background: #f5faf8; }
+  button:focus-visible, summary:focus-visible, input:focus-visible {
+    outline: 3px solid var(--fokus); outline-offset: 3px;
+  }
+  button:disabled { color: var(--leise); background: #edf2ef; cursor: default; border-color: var(--linie); }
+  .reiter {
+    display: flex; gap: 4px; padding: 4px; border: 1px solid var(--linie);
+    background: #e4eae7; border-radius: 12px; flex-wrap: wrap;
+  }
+  .reiter button { border-color: transparent; background: transparent; color: var(--leise); }
+  .reiter button[aria-selected="true"] {
+    background: var(--weiss); border-color: #b6c8c0; color: var(--schrift);
+    box-shadow: 0 1px 3px #162e2c15;
+  }
+  .vollbild-icon { font: 1.2em/1 system-ui, sans-serif; }
+
+  .einleitung { margin: clamp(12px, 2.2vh, 24px) 0 clamp(12px, 2vh, 20px); }
+  h1 { margin: 0; font-size: clamp(1.7rem, 3vw, 2.9rem); letter-spacing: -.04em; line-height: 1.05; }
+  .frage { margin: 6px 0 0; color: var(--leise); font-size: clamp(1rem, 1.5vw, 1.25rem); }
+  .labor { display: grid; grid-template-columns: minmax(0, 1fr) clamp(270px, 27vw, 380px); gap: 16px; align-items: start; }
+  .szene, .seite {
+    min-width: 0; background: var(--weiss); border: 1px solid var(--linie);
+    border-radius: var(--radius); box-shadow: 0 4px 18px #162e2c09;
+  }
+  .szene { overflow: hidden; }
+  .szenenkopf {
+    display: flex; align-items: center; justify-content: space-between;
+    gap: 8px 12px; padding: 10px 16px; flex-wrap: wrap;
+    border-bottom: 1px solid var(--linie); font-size: .92rem; color: var(--leise);
+  }
+  .szenenkopf strong { color: var(--schrift); }
+  canvas { display: block; width: 100%; height: clamp(330px, 50vh, 560px); background: #fbfcfb; touch-action: pan-y; }
+  .legende {
+    display: flex; flex-wrap: wrap; column-gap: 22px; row-gap: 6px; padding: 9px 16px;
+    border-top: 1px solid #e4eae7; background: #f8faf8; color: var(--leise); font-size: .9rem;
+  }
+  .legende span { display: inline-flex; align-items: center; gap: 7px; }
+  .strich { display: inline-block; width: 22px; height: 0; border-top: 3px solid; }
+  .strich.ausbreitung { border-color: var(--ausbreitung); }
+  .strich.schwingung { border-color: var(--schwingung); }
+  .strich.durchlass { border-color: var(--durchlass); }
+  .helligkeit {
+    display: grid; grid-template-columns: auto minmax(80px, 1fr) auto; align-items: center; gap: 12px;
+    padding: 10px 16px; border-top: 1px solid var(--linie); font-size: .92rem;
+  }
+  .helligkeit b { font-variant-numeric: tabular-nums; min-width: 7ch; text-align: right; }
+  .balken { display: block; background: #26302e; border-radius: 5px; height: 14px; overflow: hidden; }
+  .balken > span { display: block; height: 100%; width: 0; background: linear-gradient(90deg, #f3c94f, #fff4c9); }
+  .regler {
+    display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 8px 22px;
+    padding: 10px 16px 14px; border-top: 1px solid var(--linie);
+  }
+  .regler:empty { display: none; }
+  .regler label { display: grid; gap: 2px; font-size: .93rem; font-weight: 650; }
+  .regler .zeile { display: flex; justify-content: space-between; gap: 10px; }
+  .regler output { font-variant-numeric: tabular-nums; color: var(--leise); font-weight: 600; }
+  .regler input[type=range] { width: 100%; height: 34px; margin: 0; accent-color: var(--akzent); }
+  .regler label.tipp output { color: var(--schwingung); }
+  .regler input:disabled { opacity: .45; }
+
+  .seite { padding: 16px; }
+  .seite h2 { font-size: 1.15rem; margin: 0 0 8px; line-height: 1.25; }
+  .seite p { margin: 0 0 12px; }
+  .stufenleiste { display: flex; gap: 6px; margin-bottom: 14px; flex-wrap: wrap; }
+  .stufenleiste button { min-width: 44px; padding: 6px 10px; }
+  .stufenleiste button.erledigt { background: var(--auswahl); border-color: #639184; }
+  .stufenleiste button[aria-current="step"] { background: var(--akzent); border-color: var(--akzent); color: var(--weiss); }
+  .wahl { border: 0; padding: 0; margin: 0 0 14px; min-width: 0; }
+  .wahl legend { padding: 0; margin-bottom: 6px; font-size: .9rem; color: var(--leise); font-weight: 650; }
+  .optionen { display: grid; gap: 6px; }
+  .optionen.reihe { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .optionen button { justify-content: flex-start; text-align: left; font-size: .95rem; }
+  .optionen.reihe button { justify-content: center; }
+  .optionen button::before {
+    content: ""; width: 13px; height: 13px; flex: 0 0 auto; border-radius: 50%;
+    border: 1.5px solid #748b82; background: var(--weiss);
+  }
+  .optionen.reihe button::before { display: none; }
+  .optionen button[aria-pressed="true"] { background: var(--auswahl); border-color: #639184; color: #004f47; }
+  .optionen button[aria-pressed="true"]::before {
+    background: var(--akzent); border-color: var(--akzent); box-shadow: inset 0 0 0 2.5px white;
+  }
+  .optionen button.richtig { border-color: var(--akzent); box-shadow: inset 4px 0 0 var(--akzent); }
+  .optionen button.falsch { border-color: #b4533a; box-shadow: inset 4px 0 0 #b4533a; }
+  .hauptaktion { background: var(--akzent); border-color: var(--akzent); color: var(--weiss); width: 100%; }
+  .hauptaktion:hover:not(:disabled) { background: #004941; color: var(--weiss); }
+  .ergebnis { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--linie); }
+  .rueckmeldung { font-weight: 700; }
+  .rueckmeldung.gut { color: var(--akzent); }
+  .rueckmeldung.daneben { color: #a2452e; }
+  .echt { padding: 9px 11px; border-radius: 10px; background: #fbf3e9; border: 1px solid #ecd5bd; }
+  .vergleich { margin: 0 0 12px; color: var(--leise); }
+  .vergleich summary { cursor: pointer; font-weight: 650; color: var(--schrift); padding-block: 6px; }
+  .vergleich p { margin: 4px 0 0; }
+  .weiter { width: 100%; }
+  .stand { color: var(--leise); font-size: .92rem; }
+  .spielstand { display: flex; justify-content: space-between; gap: 10px; font-weight: 700; }
+  .spielstand span:last-child { color: var(--akzent); font-variant-numeric: tabular-nums; }
+  .knopfreihe { display: grid; gap: 8px; }
+  .schalterblock { margin-top: 16px; padding-top: 10px; border-top: 1px solid var(--linie); }
+  .schalter {
+    display: flex; align-items: center; gap: 10px; min-height: 40px; cursor: pointer;
+    font-size: .94rem; font-weight: 650;
+  }
+  .schalter input { width: 19px; height: 19px; margin: 0; flex: 0 0 auto; accent-color: var(--akzent); cursor: pointer; }
+  .modell { margin-top: 14px; color: var(--leise); font-size: .93rem; }
+  .modell summary { cursor: pointer; width: fit-content; color: var(--schrift); font-weight: 650; padding-block: 6px; }
+  .modell p { margin: 6px 0 0; max-width: 90ch; }
+
+  @media (max-height: 860px) and (min-width: 861px) {
+    .rahmen { padding-top: 10px; }
+    .kopf { padding-bottom: 8px; }
+    .einleitung { display: flex; align-items: baseline; gap: 6px 18px; flex-wrap: wrap; margin: 8px 0 10px; }
+    h1 { font-size: 1.6rem; }
+    .frage { margin: 0; font-size: 1.05rem; }
+    canvas { height: clamp(300px, 47vh, 520px); }
+  }
+  @media (max-width: 860px) {
+    .labor { grid-template-columns: 1fr; gap: 12px; }
+    canvas { height: clamp(300px, 44vh, 460px); }
+  }
+  @media (max-width: 490px) {
+    .rahmen { padding: 10px 8px 20px; }
+    .reiter button { font-size: .87rem; padding-inline: 9px; }
+    .vollbild-text { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+    .szenenkopf, .legende, .helligkeit, .regler { padding-inline: 10px; }
+    .seite { padding: 13px 10px; }
+  }
+</style>
+</head>
+<body>
+<div class="rahmen">
+  <header class="kopf">
+    <div class="reiter" role="tablist" aria-label="Bereich auswählen">
+      <button id="tabStufen" type="button" role="tab" aria-selected="true">Stufen</button>
+      <button id="tabSpiel" type="button" role="tab" aria-selected="false" tabindex="-1">Detektivspiel</button>
+      <button id="tabLabor" type="button" role="tab" aria-selected="false" tabindex="-1">Freies Labor</button>
+    </div>
+    <button id="vollbild" type="button" hidden><span class="vollbild-icon" aria-hidden="true">⛶</span><span class="vollbild-text">Vollbild</span></button>
+  </header>
+
+  <main>
+    <div class="einleitung">
+      <h1>Polarisationslabor</h1>
+      <p class="frage">Was macht eine Polarisationsfolie mit dem Licht?</p>
+    </div>
+
+    <div class="labor">
+      <section class="szene" aria-label="Simulation">
+        <div class="szenenkopf">
+          <span id="szenentitel"><strong>Stufe 1</strong></span>
+          <span>Oben von der Seite, unten vom Schirm aus gesehen</span>
+        </div>
+        <canvas id="bild" role="img" aria-label="Lichtquelle, Polarisationsfolien und Schirm von der Seite. Darunter je ein Kreis, der vom Schirm aus zeigt, in welcher Richtung das Licht zwischen zwei Bauteilen schwingt."></canvas>
+        <noscript><p>Öffnen Sie die Datei in einem Browser mit aktiviertem JavaScript.</p></noscript>
+        <div class="legende">
+          <span><i class="strich ausbreitung" aria-hidden="true"></i> Ausbreitungsrichtung</span>
+          <span><i class="strich schwingung" aria-hidden="true"></i> Schwingungsrichtung</span>
+          <span><i class="strich durchlass" aria-hidden="true"></i> Durchlassrichtung</span>
+          <span class="nurZerlegung" hidden><i class="strich durchlass" aria-hidden="true" style="border-top-width:3px"></i>&#x2192; Anteil parallel zur Durchlassrichtung, kommt durch</span>
+          <span class="nurZerlegung" hidden><i class="strich" aria-hidden="true" style="border-top:2px dashed #8a9a95"></i> Anteil senkrecht dazu, wird verschluckt</span>
+        </div>
+        <div class="helligkeit">
+          <span>Helligkeit am Schirm</span>
+          <span class="balken" aria-hidden="true"><span id="hellbalken"></span></span>
+          <b id="hellwert" role="status">–</b>
+        </div>
+        <div class="regler" id="regler"></div>
+      </section>
+
+      <aside class="seite" aria-label="Auftrag und Einstellungen">
+        <div id="panelStufen">
+          <nav class="stufenleiste" id="stufenleiste" aria-label="Stufen"></nav>
+          <div id="stufeInhalt">
+            <h2 id="stufentitel"></h2>
+            <p id="stufenfrage"></p>
+            <fieldset class="wahl">
+              <legend>Ihre Vorhersage</legend>
+              <div class="optionen" id="optionen"></div>
+            </fieldset>
+            <button id="pruefen" class="hauptaktion" type="button" disabled>Licht an</button>
+            <div class="ergebnis" id="ergebnis" hidden>
+              <p id="rueckmeldung" class="rueckmeldung" role="status"></p>
+              <p id="auftrag"></p>
+              <p class="echt"><strong>Mit echten Folien prüfen:</strong> <span id="echt"></span></p>
+              <details class="vergleich">
+                <summary>Erklärung zum Vergleichen</summary>
+                <p id="erklaerung"></p>
+              </details>
+              <button id="weiter" class="weiter" type="button">Weiter</button>
+            </div>
+          </div>
+          <div id="stufenEnde" hidden>
+            <h2>Alle fünf Stufen geschafft</h2>
+            <p id="endtreffer"></p>
+            <div class="knopfreihe">
+              <button id="zumSpiel" class="hauptaktion" type="button">Zum Detektivspiel</button>
+              <button id="vonVorn" type="button">Stufen noch einmal</button>
+            </div>
+          </div>
+          <p class="stand" id="treffer"></p>
+        </div>
+
+        <div id="panelSpiel" hidden>
+          <h2>Detektivspiel</h2>
+          <p class="spielstand"><span id="runde">Runde 1 von 6</span><span id="punkte">0 Punkte</span></p>
+          <p id="spielauftrag"></p>
+          <div class="knopfreihe">
+            <button id="aufloesen" class="hauptaktion" type="button">Tipp abgeben und auflösen</button>
+            <button id="naechste" type="button" hidden>Nächste Runde</button>
+          </div>
+          <p id="spielergebnis" class="rueckmeldung" role="status"></p>
+          <p class="stand">Punkte je Runde: bis 5° daneben 3, bis 15° daneben 2, bis 30° daneben 1.</p>
+        </div>
+
+        <div id="panelLabor" hidden>
+          <h2>Freies Labor</h2>
+          <fieldset class="wahl">
+            <legend>Lichtquelle</legend>
+            <div class="optionen">
+              <button type="button" id="qLampe" aria-pressed="true">Lampe</button>
+              <button type="button" id="qDisplay" aria-pressed="false">Display</button>
+            </div>
+          </fieldset>
+          <fieldset class="wahl">
+            <legend>Anzahl der Folien</legend>
+            <div class="optionen reihe" id="anzahlWahl">
+              <button type="button" data-anzahl="1" aria-pressed="false">1</button>
+              <button type="button" data-anzahl="2" aria-pressed="true">2</button>
+              <button type="button" data-anzahl="3" aria-pressed="false">3</button>
+            </div>
+          </fieldset>
+        </div>
+
+        <div class="schalterblock">
+          <label class="schalter"><input id="optRichtungen" type="checkbox" checked> Richtungen beschriften</label>
+          <label class="schalter"><input id="optZerlegung" type="checkbox"> Zerlegung zeigen</label>
+          <label class="schalter"><input id="optWerte" type="checkbox"> Winkel und Prozent zeigen</label>
+          <label class="schalter"><input id="optBewegt" type="checkbox" checked> Welle bewegt sich</label>
+        </div>
+      </aside>
+    </div>
+
+    <details class="modell">
+      <summary>Zum Modell</summary>
+      <p>Die Wellenlinie und die Doppelpfeile zeigen das schwingende elektrische Feld der Lichtwelle, keine Bewegung von Teilchen. Die Welle ist stark vergrößert und verlangsamt. Unpolarisiertes Licht ist als ständig wechselnde Mischung weniger Schwingungsrichtungen gezeichnet. Die Folien sind ideal: Sie lassen den Anteil parallel zur Durchlassrichtung ganz durch und verschlucken den Rest. Echte Folien verschlucken auch vom durchgelassenen Anteil etwas, gekreuzt lassen sie noch ein wenig Licht durch. Die Durchlassrichtung ist kein Spalt in der Folie. In welcher Richtung ein echtes Display polarisiert ist, hängt vom Gerät ab. Ob die Simulation stimmt, zeigt erst der Versuch mit echten Folien.</p>
+    </details>
+  </main>
+</div>
+
+<script>
+(() => {
+  const $ = id => document.getElementById(id);
+  const bild = $('bild');
+  const g = bild.getContext('2d');
+  const F = {
+    text: '#162e2c', leise: '#4a605d', akzent: '#005e55', linie: '#c9d6d2',
+    schwingung: '#b5541e', schwingungHell: '#cf8a55', durchlass: '#00796b',
+    ausbreitung: '#1c6eae', verschluckt: '#8a9a95', geheim: '#5b4a86'
+  };
+  const reduziert = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const rad = w => w * Math.PI / 180;
+  const n180 = w => ((w % 180) + 180) % 180;
+  const runde5 = w => Math.round(w / 5) * 5;
+
+  // Zustand
+  let modus = 'stufen';
+  let elemente = [];
+  let lichtAn = true;
+  let aufgeloest = true;
+  let gesperrt = false;
+  let tipp = null;            // Tipp im Detektivspiel
+  let tippZiel = null;        // Index des geheimen Elements
+  let zeit = 0, vorher = null;
+  let mischWinkel = [15, 75, 135], mischUhr = 0;
+  let vorfuehrung = [];
+  let nachVorfuehrung = null;
+  const opt = { richtungen: true, zerlegung: false, werte: false, bewegt: !reduziert };
+  $('optBewegt').checked = opt.bewegt;
+
+  // Bausteine
+  const lampe = () => ({ typ: 'lampe', name: 'Lampe', hinter: 'hinter der Lampe' });
+  const display = (winkel, geheim = false) => ({ typ: 'display', name: geheim ? 'Geheimes Display' : 'Display', hinter: 'hinter dem Display', winkel, geheim });
+  const folie = (name, winkel, extra = {}) => ({ typ: 'folie', name, hinter: 'hinter ' + (extra.hinterName || name), winkel, aktiv: true, ...extra });
+  const schirm = (name = 'Schirm') => ({ typ: 'schirm', name });
+
+  // Stufen
+  const STUFEN = [
+    {
+      titel: 'Eine Folie vor der Lampe',
+      frage: 'Vor einer Lampe steht eine Polarisationsfolie. Die Folie wird einmal ganz herumgedreht. Was passiert mit der Helligkeit am Schirm?',
+      optionen: ['Sie bleibt gleich.', 'Sie wechselt zwischen hell und dunkel.', 'Es wird dunkel und bleibt dunkel.'],
+      richtig: 0, knopf: 'Licht an und Folie drehen', lichtVorher: false,
+      aufbau: () => [lampe(), folie('Folie', 0, { regler: 'Folie drehen', hinterName: 'der Folie' }), schirm()],
+      vorfuehrung: [{ i: 1, von: 0, bis: 360, dauer: 6 }],
+      auftrag: 'Drehen Sie die Folie selbst. Vergleichen Sie, wie das Licht vor und hinter der Folie schwingt.',
+      echt: 'Drehen Sie eine Folie vor der Deckenlampe oder vor einem weißen Blatt Papier.',
+      erklaerung: 'Vor der Folie schwingt das Licht der Lampe in vielen Richtungen gemischt, keine Richtung ist bevorzugt. Die Folie lässt den Anteil parallel zu ihrer Durchlassrichtung durch. Hinter der Folie schwingt das Licht nur noch in einer Richtung, es ist linear polarisiert. Dreht man die Folie, dreht sich diese Richtung mit. Die Helligkeit bleibt gleich, weil es vor der Folie keine bevorzugte Richtung gibt.'
+    },
+    {
+      titel: 'Eine Folie vor dem Display',
+      frage: 'Jetzt leuchtet statt der Lampe ein Display. Die Folie wird wieder einmal ganz herumgedreht. Was passiert mit der Helligkeit am Schirm?',
+      optionen: ['Sie bleibt gleich.', 'Es wird einmal dunkel.', 'Es wird zweimal dunkel.'],
+      richtig: 2, knopf: 'Display an und Folie drehen', lichtVorher: false,
+      aufbau: () => [display(45), folie('Folie', 45, { regler: 'Folie drehen', hinterName: 'der Folie' }), schirm()],
+      vorfuehrung: [{ i: 1, von: 45, bis: 405, dauer: 7 }],
+      auftrag: 'Drehen Sie die Folie, bis es am Schirm dunkel ist. Wie liegt die Durchlassrichtung jetzt zur Schwingungsrichtung des Displaylichts?',
+      echt: 'Drehen Sie eine Folie vor dem iPad Ihres Gegenübers.',
+      erklaerung: 'Das Display sendet Licht, das nur in einer Richtung schwingt. Es ist schon polarisiert. Die Folie lässt nur den Anteil parallel zu ihrer Durchlassrichtung durch. Liegt die Durchlassrichtung parallel zur Schwingungsrichtung, kommt das Licht durch. Steht sie senkrecht dazu, gibt es keinen Anteil parallel zur Durchlassrichtung, und es wird dunkel. Bei einer ganzen Drehung steht die Folie zweimal senkrecht zur Schwingungsrichtung.'
+    },
+    {
+      titel: 'Zwei Folien vor der Lampe',
+      frage: 'Vor der Lampe stehen zwei Folien hintereinander. Folie 1 bleibt fest, Folie 2 wird gedreht. Wann wird es am Schirm dunkel?',
+      optionen: ['Nie, denn die Lampe sendet unpolarisiertes Licht.', 'Wenn die beiden Durchlassrichtungen parallel sind.', 'Wenn die beiden Durchlassrichtungen senkrecht zueinander stehen.'],
+      richtig: 2, knopf: 'Licht an und Folie 2 drehen', lichtVorher: false,
+      aufbau: () => [lampe(), folie('Folie 1', 0, { regler: 'Folie 1 drehen' }), folie('Folie 2', 0, { regler: 'Folie 2 drehen' }), schirm()],
+      vorfuehrung: [{ i: 2, von: 0, bis: 360, dauer: 7 }],
+      auftrag: 'Vergleichen Sie das Licht zwischen den beiden Folien mit dem Licht des Displays aus Stufe 2.',
+      echt: 'Legen Sie Ihre beiden Folien vor der Lampe übereinander und drehen Sie eine davon.',
+      erklaerung: 'Hinter Folie 1 schwingt das Licht nur noch in einer Richtung, wie das Licht des Displays. Bei Folie 2 kommt also polarisiertes Licht an. Stehen die beiden Durchlassrichtungen senkrecht zueinander, sind die Folien gekreuzt. Dann hat das Licht keinen Anteil parallel zur Durchlassrichtung von Folie 2, und es kommt kein Licht durch.'
+    },
+    {
+      titel: 'Das Navi und die Polbrille',
+      frage: 'Das Navi steht quer in der Halterung. Durch seine Polbrille sieht der Fahrer nur ein schwarzes Display. Was hilft ihm?',
+      optionen: ['Das Navi heller stellen.', 'Das Navi in der Halterung drehen.', 'Nichts. Licht von einem Display kommt nie durch eine Polbrille.'],
+      richtig: 1, knopf: 'Navi drehen', lichtVorher: true,
+      aufbau: () => [
+        { typ: 'navi', name: 'Navi', hinter: 'hinter dem Navi', winkel: 90, regler: 'Navi drehen', min: 0, max: 180 },
+        folie('Polbrille', 0, { brille: true, regler: 'Kopf des Fahrers neigen', min: -60, max: 60, hinterName: 'der Polbrille' }),
+        schirm('Auge')
+      ],
+      vorfuehrung: [{ i: 0, von: 90, bis: 0, dauer: 4 }],
+      auftrag: 'Drehen Sie das Navi und neigen Sie den Kopf des Fahrers. Wann sieht er das Navi am besten, wann gar nicht?',
+      echt: 'Halten Sie eine Folie fest vor die Augen und lassen Sie Ihr Gegenüber das iPad langsam drehen. Wer eine Polbrille dabeihat, prüft damit.',
+      erklaerung: 'Das Navi sendet polarisiertes Licht. Die Polbrille wirkt wie eine Polarisationsfolie, bei vielen Polbrillen ist die Durchlassrichtung senkrecht. Steht das Navi so, dass sein Licht senkrecht zur Durchlassrichtung der Brille schwingt, kommt kein Licht durch. Dreht man das Navi, dreht sich die Schwingungsrichtung mit, und das Display wird sichtbar. Heller stellen hilft nicht, denn auch mehr Licht hat dann keinen Anteil parallel zur Durchlassrichtung. In welcher Richtung ein Display polarisiert ist, hängt vom Gerät ab.'
+    },
+    {
+      titel: 'Rätsel mit drei Folien',
+      frage: 'Folie 1 und Folie 3 sind gekreuzt, am Schirm ist es dunkel. Jetzt kommt eine weitere Folie dazwischen. Kann es am Schirm wieder hell werden?',
+      optionen: ['Nein. Eine Folie mehr verschluckt nur noch mehr Licht.', 'Ja, wenn die mittlere Folie schräg steht.', 'Ja, aber nur wenn die mittlere Folie parallel zu Folie 1 steht.'],
+      richtig: 1, knopf: 'Mittlere Folie einschieben und drehen', lichtVorher: true,
+      aufbau: () => [lampe(), folie('Folie 1', 0), folie('Folie 2', 0, { aktiv: false, regler: 'Mittlere Folie drehen' }), folie('Folie 3', 90), schirm()],
+      vorfuehrung: [{ i: 2, von: 0, bis: 180, dauer: 8, aktivieren: true }],
+      auftrag: 'Suchen Sie die Stellung der mittleren Folie, bei der es am Schirm am hellsten wird. Schalten Sie „Zerlegung zeigen“ ein und erklären Sie im Paar, warum wieder Licht durchkommt.',
+      echt: 'Leihen Sie sich eine Folie vom Nachbarpaar. Kreuzen Sie zwei Folien vor der Lampe und schieben Sie die dritte schräg dazwischen.',
+      erklaerung: 'Steht die mittlere Folie schräg, hat das Licht hinter Folie 1 einen Anteil parallel zu ihrer Durchlassrichtung. Hinter der mittleren Folie schwingt das Licht schräg. Davon gibt es wieder einen Anteil parallel zur Durchlassrichtung von Folie 3. Am hellsten wird es, wenn die mittlere Folie um 45° gegen Folie 1 gedreht ist. Die mittlere Folie lässt also nicht nur weniger Licht durch, sie ändert auch die Schwingungsrichtung.'
+    }
+  ];
+  let stufe = 0;
+  let wahl = null;
+  const ergebnisse = STUFEN.map(() => null);
+
+  // Lichtweg berechnen
+  function lichtwege() {
+    const aktiv = elemente.map((e, i) => ({ e, i })).filter(x => x.e.aktiv !== false);
+    const wege = [];
+    let licht = null;
+    for (let k = 0; k < aktiv.length - 1; k++) {
+      const { e, i } = aktiv[k];
+      if (e.typ === 'lampe') licht = { unpol: true, I: 1, w: 0 };
+      else if (e.typ === 'display' || e.typ === 'navi') licht = { unpol: false, I: 1, w: e.winkel };
+      else if (e.typ === 'folie') {
+        if (licht.unpol) licht = { unpol: false, I: licht.I / 2, w: e.winkel };
+        else {
+          const c = Math.cos(rad(licht.w - e.winkel));
+          licht = { unpol: false, I: licht.I * c * c, w: e.winkel };
+        }
+        if (licht.I < 1e-6) licht.I = 0;
+      }
+      if (!lichtAn) licht = { unpol: false, I: 0, w: 0, aus: true };
+      wege.push({ ...licht, von: i, nach: aktiv[k + 1].i, quelle: e, geheim: !aufgeloest && e.geheim });
+    }
+    return wege;
+  }
+
+  function helligkeitAmSchirm(wege) {
+    const letzter = wege[wege.length - 1];
+    return letzter ? letzter.I : 0;
+  }
+
+  // Zeichnen
+  let breite = 0, hoehe = 0, pv = 1;
+  const P = { x: -0.42, y: 0.30 };   // Projektion der Tiefe (zum Betrachter hin)
+
+  function groesse() {
+    const r = bild.getBoundingClientRect();
+    pv = Math.min(3, window.devicePixelRatio || 1);
+    breite = r.width; hoehe = r.height;
+    bild.width = Math.round(breite * pv);
+    bild.height = Math.round(hoehe * pv);
+  }
+
+  function proj(x, y0, u, v) { return [x + v * P.x, y0 - u + v * P.y]; }
+
+  function pfeilspitze(x1, y1, x2, y2, farbe, s = 8) {
+    const a = Math.atan2(y2 - y1, x2 - x1);
+    g.beginPath();
+    g.moveTo(x2, y2);
+    g.lineTo(x2 - s * Math.cos(a - 0.45), y2 - s * Math.sin(a - 0.45));
+    g.lineTo(x2 - s * Math.cos(a + 0.45), y2 - s * Math.sin(a + 0.45));
+    g.closePath();
+    g.fillStyle = farbe; g.fill();
+  }
+
+  function doppelpfeil(x1, y1, x2, y2, farbe, breiteLinie = 3, s = 8, gestrichelt = false) {
+    const len = Math.hypot(x2 - x1, y2 - y1);
+    if (len < 2) return;
+    const ux = (x2 - x1) / len, uy = (y2 - y1) / len;
+    g.save();
+    g.strokeStyle = farbe; g.lineWidth = breiteLinie; g.lineCap = 'round';
+    if (gestrichelt) g.setLineDash([6, 5]);
+    g.beginPath();
+    g.moveTo(x1 + ux * s * 0.6, y1 + uy * s * 0.6);
+    g.lineTo(x2 - ux * s * 0.6, y2 - uy * s * 0.6);
+    g.stroke();
+    g.restore();
+    if (len > s * 1.6) {
+      pfeilspitze(x1 + ux, y1 + uy, x2, y2, farbe, s);
+      pfeilspitze(x2 - ux, y2 - uy, x1, y1, farbe, s);
+    }
+  }
+
+  function einfachpfeil(x1, y1, x2, y2, farbe, breiteLinie = 2.5, s = 8, gestrichelt = false) {
+    const len = Math.hypot(x2 - x1, y2 - y1);
+    if (len < 2) return;
+    const ux = (x2 - x1) / len, uy = (y2 - y1) / len;
+    g.save();
+    g.strokeStyle = farbe; g.lineWidth = breiteLinie; g.lineCap = 'round';
+    if (gestrichelt) g.setLineDash([5, 4]);
+    g.beginPath(); g.moveTo(x1, y1); g.lineTo(x2 - ux * s * 0.6, y2 - uy * s * 0.6); g.stroke();
+    g.restore();
+    if (len > s) pfeilspitze(x1, y1, x2, y2, farbe, s);
+  }
+
+  function text(t, x, y, farbe = F.text, groesseText = 13, gewicht = 650, ausrichtung = 'center') {
+    g.fillStyle = farbe;
+    g.font = `${gewicht} ${groesseText}px system-ui, -apple-system, "Segoe UI", sans-serif`;
+    g.textAlign = ausrichtung; g.textBaseline = 'middle';
+    if (ausrichtung === 'center') {
+      const halb = g.measureText(t).width / 2;
+      x = Math.max(4 + halb, Math.min(breite - 4 - halb, x));
+    }
+    g.fillText(t, x, y);
+  }
+
+  function mischfarbe(t) {
+    const a = [32, 41, 42], b = [255, 244, 200];
+    const c = a.map((v, i) => Math.round(v + (b[i] - v) * t));
+    return `rgb(${c[0]},${c[1]},${c[2]})`;
+  }
+
+  function prozent(I) { return Math.round(I * 100) + ' %'; }
+
+  function winkelText(e) {
+    if (e.brille) return 'Durchlassrichtung ' + (Math.round(e.winkel) === 0 ? 'senkrecht' : Math.abs(Math.round(e.winkel)) + '° geneigt');
+    return n180(Math.round(e.winkel)) + '°';
+  }
+
+  function zeichne() {
+    const W = breite, H = hoehe;
+    g.setTransform(pv, 0, 0, pv, 0, 0);
+    g.clearRect(0, 0, W, H);
+    const Hs = Math.round(H * 0.62);
+    g.fillStyle = '#f2f6f4'; g.fillRect(0, Hs, W, H - Hs);
+    g.strokeStyle = '#dfe8e4'; g.lineWidth = 1;
+    g.beginPath(); g.moveTo(0, Hs + .5); g.lineTo(W, Hs + .5); g.stroke();
+
+    const n = elemente.length;
+    const rand = Math.max(48, W * 0.07);
+    const xL = rand, xR = W - rand;
+    const segW = (xR - xL) / (n - 1);
+    const xs = elemente.map((_, i) => xL + segW * i);
+    const R = Math.max(24, Math.min(segW * 0.3, Hs * 0.24, 86));
+    const y0 = Hs * 0.47;
+    const A = R * 0.62;
+    const lamPx = Math.max(30, Math.min(segW / 2.4, 78));
+    const k = 2 * Math.PI / lamPx;
+    const om = 2 * Math.PI * 0.55;
+    const wege = lichtwege();
+
+    // Strahlachse
+    g.save();
+    g.strokeStyle = '#c7d3cf'; g.lineWidth = 1; g.setLineDash([4, 5]);
+    g.beginPath(); g.moveTo(xs[0], y0); g.lineTo(xs[n - 1], y0); g.stroke();
+    g.restore();
+
+    // Lichtband je Abschnitt
+    for (const w of wege) {
+      if (w.I <= 0) continue;
+      g.fillStyle = `rgba(243, 201, 79, ${0.10 + 0.32 * w.I})`;
+      g.fillRect(xs[w.von], y0 - 5, xs[w.nach] - xs[w.von], 10);
+    }
+
+    // Wellen
+    for (const w of wege) {
+      if (w.I <= 0) continue;
+      const xa = xs[w.von] + (elemente[w.von].typ === 'lampe' ? 22 : 8);
+      const xb = xs[w.nach] - 8;
+      if (w.geheim) {
+        text('?', (xa + xb) / 2, y0 - A - 6, F.geheim, 26, 800);
+        continue;
+      }
+      const amp = A * Math.sqrt(w.I);
+      if (w.unpol) {
+        for (const mw of mischWinkel) welle(xa, xb, y0, mw, amp * 0.9, k, om, F.schwingungHell, 0.6, 2);
+      } else {
+        ebene(xa, xb, y0, w.w, amp);
+        welle(xa, xb, y0, w.w, amp, k, om, F.schwingung, 1, 2.6, true);
+      }
+    }
+
+    // Bauteile
+    elemente.forEach((e, i) => bauteil(e, xs[i], y0, R, wege));
+
+    // Ausbreitungsrichtung
+    if (opt.richtungen) {
+      const ya = Hs - 18;
+      einfachpfeil(xs[0] - 10, ya, xs[n - 1] + 10, ya, F.ausbreitung, 2.5, 10);
+      text('Ausbreitungsrichtung', (xs[0] + xs[n - 1]) / 2, ya - 11, F.ausbreitung, 12.5, 700);
+    }
+
+    // Querschnitte
+    const hq = H - Hs;
+    const rq = Math.max(16, Math.min(hq * 0.31, segW * 0.28, 54));
+    const cy = Hs + hq * 0.46;
+    text('Vom Schirm aus gesehen', 12, Hs + 14, F.leise, 12, 650, 'left');
+    for (const w of wege) {
+      const cx = (xs[w.von] + xs[w.nach]) / 2;
+      const folgend = elemente[w.nach];
+      querschnitt(cx, cy, rq, w, folgend.typ === 'folie' ? folgend : null, w.nach);
+      const beschriftung = elemente[w.von].hinter || '';
+      text(beschriftung, cx, cy + rq + 14, F.leise, 12, 600);
+      if (opt.werte && !w.aus) text(w.geheim ? '?' : prozent(w.I), cx, cy + rq + 29, F.leise, 12, 700);
+    }
+
+    // Anzeige unter dem Bild
+    const I = helligkeitAmSchirm(wege);
+    $('hellbalken').style.width = (lichtAn ? I * 100 : 0) + '%';
+    let wort = '–';
+    if (lichtAn) wort = I < 0.02 ? 'dunkel' : I < 0.2 ? 'schwach' : I < 0.6 ? 'mittel' : 'hell';
+    $('hellwert').textContent = wort + (opt.werte && lichtAn ? ' · ' + prozent(I) : '');
+  }
+
+  function welle(xa, xb, y0, w, amp, k, om, farbe, alpha, lw, staebe = false) {
+    const cu = Math.cos(rad(w)), sv = Math.sin(rad(w));
+    const t = zeit;
+    g.save();
+    g.globalAlpha = alpha;
+    if (staebe) {
+      g.strokeStyle = farbe; g.lineWidth = 1; g.globalAlpha = alpha * 0.35;
+      g.beginPath();
+      for (let x = xa; x <= xb; x += 9) {
+        const s = amp * Math.sin(k * x - om * t);
+        const [X, Y] = proj(x, y0, s * cu, s * sv);
+        g.moveTo(x, y0); g.lineTo(X, Y);
+      }
+      g.stroke();
+      g.globalAlpha = alpha;
+    }
+    g.strokeStyle = farbe; g.lineWidth = lw; g.lineJoin = 'round';
+    g.beginPath();
+    let erst = true;
+    for (let x = xa; x <= xb; x += 2.5) {
+      const s = amp * Math.sin(k * x - om * t);
+      const [X, Y] = proj(x, y0, s * cu, s * sv);
+      if (erst) { g.moveTo(X, Y); erst = false; } else g.lineTo(X, Y);
+    }
+    g.stroke();
+    g.restore();
+  }
+
+  // Schwingungsebene: Band, in dem die polarisierte Welle schwingt
+  function ebene(xa, xb, y0, w, amp) {
+    const cu = Math.cos(rad(w)), sv = Math.sin(rad(w));
+    const ecken = [proj(xa, y0, amp * cu, amp * sv), proj(xb, y0, amp * cu, amp * sv),
+                   proj(xb, y0, -amp * cu, -amp * sv), proj(xa, y0, -amp * cu, -amp * sv)];
+    g.save();
+    g.beginPath(); ecken.forEach(([X, Y], j) => j ? g.lineTo(X, Y) : g.moveTo(X, Y)); g.closePath();
+    g.fillStyle = 'rgba(181, 84, 30, 0.07)'; g.fill();
+    g.strokeStyle = 'rgba(181, 84, 30, 0.22)'; g.lineWidth = 1; g.stroke();
+    g.restore();
+  }
+
+  function ring(x, y0, r, fuellung, rand, gestrichelt = false, breiteRand = 1.6) {
+    g.save();
+    g.beginPath();
+    for (let a = 0; a <= 64; a++) {
+      const p = a / 64 * 2 * Math.PI;
+      const [X, Y] = proj(x, y0, r * Math.cos(p), r * Math.sin(p));
+      if (a === 0) g.moveTo(X, Y); else g.lineTo(X, Y);
+    }
+    g.closePath();
+    if (fuellung) { g.fillStyle = fuellung; g.fill(); }
+    if (gestrichelt) g.setLineDash([6, 5]);
+    g.strokeStyle = rand; g.lineWidth = breiteRand; g.stroke();
+    g.restore();
+  }
+
+  function richtungslinie(x, y0, r, w, farbe, gestrichelt = false) {
+    const cu = Math.cos(rad(w)), sv = Math.sin(rad(w));
+    const [x1, y1] = proj(x, y0, -r * cu, -r * sv);
+    const [x2, y2] = proj(x, y0, r * cu, r * sv);
+    doppelpfeil(x1, y1, x2, y2, farbe, 3.2, 9, gestrichelt);
+  }
+
+  function bauteil(e, x, y0, R, wege) {
+    const oben = y0 - R - 14;
+    if (e.typ === 'lampe') {
+      if (lichtAn) {
+        const verlauf = g.createRadialGradient(x, y0, 4, x, y0, 46);
+        verlauf.addColorStop(0, 'rgba(255, 226, 120, 0.85)');
+        verlauf.addColorStop(1, 'rgba(255, 226, 120, 0)');
+        g.fillStyle = verlauf; g.beginPath(); g.arc(x, y0, 46, 0, 2 * Math.PI); g.fill();
+      }
+      g.beginPath(); g.arc(x, y0, 17, 0, 2 * Math.PI);
+      g.fillStyle = lichtAn ? '#ffe68a' : '#d8dedb'; g.fill();
+      g.strokeStyle = '#8b7a3a'; g.lineWidth = 1.5; g.stroke();
+      g.fillStyle = '#7d8c87'; g.fillRect(x - 7, y0 + 15, 14, 12);
+      text(e.name, x, oben, F.text, 13.5, 700);
+      return;
+    }
+    if (e.typ === 'display' || e.typ === 'navi') {
+      const dreh = e.typ === 'navi' ? e.winkel : 0;
+      const hh = R * 0.95, hw = R * 0.55;
+      const ecken = [[hh, hw], [hh, -hw], [-hh, -hw], [-hh, hw]].map(([u, v]) => {
+        const c = Math.cos(rad(dreh)), s = Math.sin(rad(dreh));
+        return proj(x, y0, u * c - v * s, u * s + v * c);
+      });
+      const innen = [[hh * 0.86, hw * 0.8], [hh * 0.86, -hw * 0.8], [-hh * 0.86, -hw * 0.8], [-hh * 0.86, hw * 0.8]].map(([u, v]) => {
+        const c = Math.cos(rad(dreh)), s = Math.sin(rad(dreh));
+        return proj(x, y0, u * c - v * s, u * s + v * c);
+      });
+      g.beginPath(); ecken.forEach(([X, Y], j) => j ? g.lineTo(X, Y) : g.moveTo(X, Y)); g.closePath();
+      g.fillStyle = '#26302e'; g.fill();
+      g.beginPath(); innen.forEach(([X, Y], j) => j ? g.lineTo(X, Y) : g.moveTo(X, Y)); g.closePath();
+      g.fillStyle = lichtAn ? '#e8f2ff' : '#3a4543'; g.fill();
+      if (e.geheim && !aufgeloest) text('?', x, y0, F.geheim, 24, 800);
+      text(e.name, x, oben - (e.typ === 'navi' ? R * 0.1 : 0), F.text, 13.5, 700);
+      if (e.typ === 'navi') {
+        const lage = Math.round(n180(e.winkel));
+        const wort = lage === 0 ? 'hochkant' : lage === 90 ? 'quer' : 'gedreht';
+        text(wort, x, y0 + R + 14, F.leise, 12, 600);
+      } else if (opt.werte && aufgeloest) {
+        text('schwingt bei ' + n180(Math.round(e.winkel)) + '°', x, y0 + R + 14, F.leise, 12, 600);
+      }
+      return;
+    }
+    if (e.typ === 'folie') {
+      if (e.aktiv === false) {
+        ring(x, y0, R, null, '#9fb1ab', true);
+        text('Platz für ' + e.name, x, oben, F.leise, 12.5, 650);
+        return;
+      }
+      const fuellung = e.brille ? 'rgba(38, 48, 46, 0.30)' : e.geheim && !aufgeloest ? 'rgba(91, 74, 134, 0.16)' : 'rgba(0, 121, 107, 0.10)';
+      ring(x, y0, R, fuellung, e.brille ? '#26302e' : '#5d827a', false, e.brille ? 3 : 1.8);
+      if (!e.geheim || aufgeloest) richtungslinie(x, y0, R * 0.86, e.winkel, F.durchlass);
+      if (e.geheim && !aufgeloest) text('?', x, y0, F.geheim, 24, 800);
+      if (modus === 'spiel' && e.geheim && tipp !== null) richtungslinie(x, y0, R * 0.86, tipp, F.geheim, true);
+      text(e.name, x, oben, F.text, 13.5, 700);
+      if (opt.werte && (!e.geheim || aufgeloest)) text(winkelText(e), x, y0 + R + 14, F.leise, 12, 600);
+      return;
+    }
+    if (e.typ === 'schirm') {
+      const I = helligkeitAmSchirm(wege);
+      const ecken = [[R, R * 0.8], [R, -R * 0.8], [-R, -R * 0.8], [-R, R * 0.8]].map(([u, v]) => proj(x, y0, u, v));
+      g.beginPath(); ecken.forEach(([X, Y], j) => j ? g.lineTo(X, Y) : g.moveTo(X, Y)); g.closePath();
+      g.fillStyle = lichtAn ? mischfarbe(Math.sqrt(I)) : mischfarbe(0); g.fill();
+      g.strokeStyle = '#5d6b67'; g.lineWidth = 1.5; g.stroke();
+      text(e.name, x, oben, F.text, 13.5, 700);
+    }
+  }
+
+  function querschnitt(cx, cy, r, w, folgeFolie, folgeIndex) {
+    g.save();
+    g.beginPath(); g.arc(cx, cy, r, 0, 2 * Math.PI);
+    g.fillStyle = '#fff'; g.fill();
+    g.strokeStyle = '#c3d1cc'; g.lineWidth = 1.2; g.stroke();
+    g.strokeStyle = '#e6ece9'; g.lineWidth = 1;
+    g.beginPath(); g.moveTo(cx - r, cy); g.lineTo(cx + r, cy); g.moveTo(cx, cy - r); g.lineTo(cx, cy + r); g.stroke();
+    g.restore();
+    const L = r * 0.82;
+    const richtung = wi => [-Math.sin(rad(wi)), -Math.cos(rad(wi))];
+
+    if (w.aus) { text('aus', cx, cy, F.leise, 12, 650); return; }
+    if (w.geheim) {
+      text('?', cx, cy, F.geheim, 26, 800);
+      if (modus === 'spiel' && tipp !== null && elemente[tippZiel] && elemente[tippZiel].typ === 'display') {
+        const [dx, dy] = richtung(tipp);
+        doppelpfeil(cx - dx * L, cy - dy * L, cx + dx * L, cy + dy * L, F.geheim, 2.5, 8, true);
+      }
+      return;
+    }
+    if (w.I <= 0) { text('kein Licht', cx, cy, F.leise, 12, 650); }
+    else if (w.unpol) {
+      for (let a = 0; a < 180; a += 30) {
+        const [dx, dy] = richtung(a);
+        doppelpfeil(cx - dx * L, cy - dy * L, cx + dx * L, cy + dy * L, F.schwingungHell, 2, 6);
+      }
+    } else {
+      const a = L * Math.sqrt(w.I);
+      const [dx, dy] = richtung(w.w);
+      doppelpfeil(cx - dx * a, cy - dy * a, cx + dx * a, cy + dy * a, F.schwingung, 3.2, 8);
+    }
+
+    // Zerlegung vor einer Folie
+    if (opt.zerlegung && folgeFolie && folgeFolie.aktiv !== false && !(folgeFolie.geheim && !aufgeloest) && w.I > 0) {
+      const [fx, fy] = richtung(folgeFolie.winkel);
+      g.save(); g.setLineDash([5, 5]); g.strokeStyle = F.durchlass; g.lineWidth = 1.8;
+      g.beginPath(); g.moveTo(cx - fx * r, cy - fy * r); g.lineTo(cx + fx * r, cy + fy * r); g.stroke(); g.restore();
+      if (!w.unpol) {
+        const a = L * Math.sqrt(w.I);
+        const d = rad(w.w - folgeFolie.winkel);
+        const par = a * Math.cos(d), senk = a * Math.sin(d);
+        const [sx, sy] = richtung(folgeFolie.winkel + 90);
+        // Anteile vom Mittelpunkt aus zur Pfeilspitze
+        const [dx, dy] = richtung(w.w);
+        const spitzeX = cx + dx * a, spitzeY = cy + dy * a;
+        const px = cx + fx * par, py = cy + fy * par;
+        if (Math.abs(par) > 2) einfachpfeil(cx, cy, px, py, F.durchlass, 3, 8);
+        if (Math.abs(senk) > 2) {
+          g.save(); g.setLineDash([3, 4]); g.strokeStyle = F.verschluckt; g.lineWidth = 1.4;
+          g.beginPath(); g.moveTo(px, py); g.lineTo(spitzeX, spitzeY); g.stroke(); g.restore();
+          einfachpfeil(cx, cy, cx + sx * senk, cy + sy * senk, F.verschluckt, 2, 7, true);
+        }
+      }
+    }
+  }
+
+  // Regler unter dem Bild
+  let reglerListe = [];
+  function baueRegler() {
+    const box = $('regler');
+    box.replaceChildren();
+    reglerListe = [];
+    elemente.forEach(e => {
+      if (!e.regler) return;
+      reglerListe.push({
+        text: e.regler, min: e.min ?? 0, max: e.max ?? 180,
+        lesen: () => e.brille ? Math.round(e.winkel) : n180(Math.round(e.winkel)),
+        schreiben: v => { e.winkel = v; },
+        anzeige: () => {
+          if (e.typ === 'navi') { const l = n180(Math.round(e.winkel)); return l === 0 ? 'hochkant' : l === 90 ? 'quer' : l + '°'; }
+          if (e.brille) { const k = Math.round(e.winkel); return k === 0 ? 'gerade' : Math.abs(k) + '° nach ' + (k > 0 ? 'links' : 'rechts'); }
+          return n180(Math.round(e.winkel)) + '°';
+        }
+      });
+    });
+    if (modus === 'spiel') {
+      const ziel = elemente[tippZiel];
+      reglerListe.push({
+        text: ziel.typ === 'display' ? 'Ihr Tipp: Schwingungsrichtung des Displays' : 'Ihr Tipp: Durchlassrichtung der geheimen Folie',
+        min: 0, max: 175, tipp: true,
+        lesen: () => tipp ?? 0,
+        schreiben: v => { tipp = v; },
+        anzeige: () => tipp === null ? 'noch kein Tipp' : tipp + '°'
+      });
+    }
+    for (const r of reglerListe) {
+      const label = document.createElement('label');
+      if (r.tipp) label.className = 'tipp';
+      const zeile = document.createElement('span'); zeile.className = 'zeile';
+      const name = document.createElement('span'); name.textContent = r.text;
+      const aus = document.createElement('output');
+      zeile.append(name, aus);
+      const inp = document.createElement('input');
+      inp.type = 'range'; inp.min = r.min; inp.max = r.max; inp.step = 5;
+      inp.value = r.lesen();
+      inp.addEventListener('input', () => { r.schreiben(Number(inp.value)); aktualisiereRegler(); });
+      label.append(zeile, inp);
+      box.append(label);
+      r.inp = inp; r.aus = aus;
+    }
+    aktualisiereRegler();
+  }
+
+  function aktualisiereRegler() {
+    for (const r of reglerListe) {
+      if (document.activeElement !== r.inp) r.inp.value = r.lesen();
+      r.aus.textContent = r.anzeige();
+      r.inp.disabled = gesperrt || (modus === 'spiel' && aufgeloest);
+    }
+  }
+
+  // Stufen
+  function zeigeStufe(i) {
+    stufe = i;
+    const s = STUFEN[i];
+    elemente = s.aufbau();
+    lichtAn = s.lichtVorher;
+    aufgeloest = true;
+    gesperrt = true;
+    vorfuehrung = [];
+    wahl = null;
+    $('stufenEnde').hidden = true;
+    $('stufeInhalt').hidden = false;
+    $('stufentitel').textContent = `Stufe ${i + 1} · ${s.titel}`;
+    $('szenentitel').innerHTML = `<strong>Stufe ${i + 1}</strong> · ${s.titel}`;
+    $('stufenfrage').textContent = s.frage;
+    const box = $('optionen');
+    box.replaceChildren();
+    s.optionen.forEach((t, j) => {
+      const b = document.createElement('button');
+      b.type = 'button'; b.textContent = t; b.setAttribute('aria-pressed', 'false');
+      b.addEventListener('click', () => {
+        if (!$('ergebnis').hidden || vorfuehrung.length) return;
+        wahl = j;
+        box.querySelectorAll('button').forEach((x, m) => x.setAttribute('aria-pressed', String(m === j)));
+        $('pruefen').disabled = false;
+      });
+      box.append(b);
+    });
+    $('pruefen').textContent = s.knopf;
+    $('pruefen').disabled = true;
+    $('pruefen').hidden = false;
+    $('ergebnis').hidden = true;
+    $('weiter').textContent = i < STUFEN.length - 1 ? `Weiter zu Stufe ${i + 2}` : 'Abschluss';
+    baueRegler();
+    stufenleiste();
+    zaehleTreffer();
+    history.replaceState(null, '', '#stufe' + (i + 1));
+  }
+
+  function stufenleiste() {
+    const nav = $('stufenleiste');
+    nav.replaceChildren();
+    STUFEN.forEach((s, j) => {
+      const b = document.createElement('button');
+      b.type = 'button'; b.textContent = String(j + 1);
+      b.setAttribute('aria-label', `Stufe ${j + 1}: ${s.titel}`);
+      if (j === stufe && !$('stufeInhalt').hidden) b.setAttribute('aria-current', 'step');
+      if (ergebnisse[j] !== null) b.classList.add('erledigt');
+      b.addEventListener('click', () => zeigeStufe(j));
+      nav.append(b);
+    });
+  }
+
+  function zaehleTreffer() {
+    const gemacht = ergebnisse.filter(x => x !== null).length;
+    const richtig = ergebnisse.filter(x => x === true).length;
+    $('treffer').textContent = gemacht ? `Treffer bei den Vorhersagen: ${richtig} von ${gemacht}` : '';
+    return { gemacht, richtig };
+  }
+
+  $('pruefen').addEventListener('click', () => {
+    if (wahl === null) return;
+    const s = STUFEN[stufe];
+    $('pruefen').disabled = true;
+    $('optionen').querySelectorAll('button').forEach(b => b.disabled = true);
+    lichtAn = true;
+    vorfuehrung = s.vorfuehrung.map(v => ({ ...v, t: 0 }));
+    nachVorfuehrung = () => {
+      const s2 = STUFEN[stufe];
+      const gut = wahl === s2.richtig;
+      ergebnisse[stufe] = gut;
+      const knoepfe = $('optionen').querySelectorAll('button');
+      knoepfe.forEach((b, m) => {
+        b.disabled = false;
+        if (m === s2.richtig) b.classList.add('richtig');
+        else if (m === wahl) b.classList.add('falsch');
+      });
+      const rm = $('rueckmeldung');
+      rm.className = 'rueckmeldung ' + (gut ? 'gut' : 'daneben');
+      rm.textContent = gut ? 'Ihre Vorhersage stimmt mit der Simulation überein.' : 'Die Simulation zeigt etwas anderes als Ihre Vorhersage.';
+      $('auftrag').textContent = s2.auftrag;
+      $('echt').textContent = s2.echt;
+      $('erklaerung').textContent = s2.erklaerung;
+      $('ergebnis').hidden = false;
+      $('pruefen').hidden = true;
+      gesperrt = false;
+      aktualisiereRegler();
+      stufenleiste();
+      zaehleTreffer();
+    };
+  });
+
+  $('weiter').addEventListener('click', () => {
+    if (stufe < STUFEN.length - 1) zeigeStufe(stufe + 1);
+    else {
+      $('stufeInhalt').hidden = true;
+      $('stufenEnde').hidden = false;
+      const { gemacht, richtig } = zaehleTreffer();
+      $('endtreffer').textContent = `Treffer bei den Vorhersagen: ${richtig} von ${gemacht}. Prüfen Sie jetzt, ob Sie geheime Richtungen herausfinden.`;
+      stufenleiste();
+    }
+  });
+  $('zumSpiel').addEventListener('click', () => wechsle('spiel'));
+  $('vonVorn').addEventListener('click', () => { ergebnisse.fill(null); zeigeStufe(0); });
+
+  // Detektivspiel
+  const RUNDEN = 6;
+  let spielRunde = 0, spielPunkte = 0, letzterGeheimwinkel = null;
+  const punkteText = z => z === 1 ? '1 Punkt' : z + ' Punkte';
+  function neueSpielrunde() {
+    let w;
+    do { w = 15 * Math.floor(Math.random() * 12); } while (w === letzterGeheimwinkel);
+    letzterGeheimwinkel = w;
+    const start = 15 * Math.floor(Math.random() * 12);
+    if (spielRunde % 2 === 0) {
+      elemente = [display(w, true), folie('Ihre Folie', start, { regler: 'Ihre Folie drehen', hinterName: 'Ihrer Folie' }), schirm()];
+      tippZiel = 0;
+      $('spielauftrag').textContent = 'Das Display sendet polarisiertes Licht, seine Schwingungsrichtung ist geheim. Finden Sie sie mit Ihrer Folie heraus und stellen Sie Ihren Tipp ein.';
+    } else {
+      elemente = [lampe(), folie('Ihre Folie', start, { regler: 'Ihre Folie drehen', hinterName: 'Ihrer Folie' }), folie('Geheime Folie', w, { geheim: true, hinterName: 'der geheimen Folie' }), schirm()];
+      tippZiel = 2;
+      $('spielauftrag').textContent = 'Hinter Ihrer Folie steht eine Folie mit geheimer Durchlassrichtung. Finden Sie die Durchlassrichtung heraus und stellen Sie Ihren Tipp ein.';
+    }
+    lichtAn = true; aufgeloest = false; gesperrt = false; tipp = null; vorfuehrung = [];
+    $('runde').textContent = `Runde ${spielRunde + 1} von ${RUNDEN}`;
+    $('punkte').textContent = punkteText(spielPunkte);
+    $('spielergebnis').textContent = '';
+    $('spielergebnis').className = 'rueckmeldung';
+    $('aufloesen').hidden = false;
+    $('aufloesen').disabled = false;
+    $('naechste').hidden = true;
+    $('szenentitel').innerHTML = `<strong>Detektivspiel</strong> · Runde ${spielRunde + 1}`;
+    baueRegler();
+  }
+
+  $('aufloesen').addEventListener('click', () => {
+    if (tipp === null) {
+      $('spielergebnis').className = 'rueckmeldung daneben';
+      $('spielergebnis').textContent = 'Stellen Sie zuerst Ihren Tipp am Regler ein.';
+      return;
+    }
+    const ziel = elemente[tippZiel];
+    const echt = n180(ziel.winkel);
+    let d = Math.abs(n180(tipp) - echt);
+    d = Math.min(d, 180 - d);
+    const p = d <= 5 ? 3 : d <= 15 ? 2 : d <= 30 ? 1 : 0;
+    spielPunkte += p;
+    aufgeloest = true;
+    $('spielergebnis').className = 'rueckmeldung ' + (p >= 2 ? 'gut' : 'daneben');
+    $('spielergebnis').textContent = `Geheim war ${echt}°, Ihr Tipp ${tipp}°: ${d}° daneben, ${p} ${p === 1 ? 'Punkt' : 'Punkte'}.`;
+    $('punkte').textContent = punkteText(spielPunkte);
+    $('aufloesen').hidden = true;
+    $('naechste').hidden = false;
+    $('naechste').textContent = spielRunde + 1 < RUNDEN ? 'Nächste Runde' : 'Neues Spiel';
+    if (spielRunde + 1 >= RUNDEN) {
+      $('spielergebnis').textContent += ` Endstand: ${spielPunkte} von ${3 * RUNDEN} Punkten.`;
+    }
+    aktualisiereRegler();
+  });
+
+  $('naechste').addEventListener('click', () => {
+    if (spielRunde + 1 >= RUNDEN) { spielRunde = 0; spielPunkte = 0; }
+    else spielRunde++;
+    neueSpielrunde();
+  });
+
+  // Freies Labor
+  let laborQuelle = 'lampe', laborAnzahl = 2;
+  const laborWinkel = [0, 45, 90];
+  let laborDisplay = 0;
+  function baueLabor() {
+    const q = laborQuelle === 'lampe' ? lampe() : { ...display(laborDisplay), regler: 'Schwingungsrichtung des Displays' };
+    const folien = [];
+    for (let j = 0; j < laborAnzahl; j++) {
+      const f = folie('Folie ' + (j + 1), laborWinkel[j], { regler: 'Folie ' + (j + 1) + ' drehen' });
+      folien.push(f);
+    }
+    elemente = [q, ...folien, schirm()];
+    lichtAn = true; aufgeloest = true; gesperrt = false; vorfuehrung = [];
+    $('szenentitel').innerHTML = '<strong>Freies Labor</strong>';
+    baueRegler();
+  }
+  function merkeLabor() {
+    elemente.forEach(e => {
+      if (e.typ === 'display') laborDisplay = n180(e.winkel);
+      if (e.typ === 'folie') { const j = Number(e.name.split(' ')[1]) - 1; laborWinkel[j] = n180(e.winkel); }
+    });
+  }
+  $('qLampe').addEventListener('click', () => { merkeLabor(); laborQuelle = 'lampe'; $('qLampe').setAttribute('aria-pressed', 'true'); $('qDisplay').setAttribute('aria-pressed', 'false'); baueLabor(); });
+  $('qDisplay').addEventListener('click', () => { merkeLabor(); laborQuelle = 'display'; $('qDisplay').setAttribute('aria-pressed', 'true'); $('qLampe').setAttribute('aria-pressed', 'false'); baueLabor(); });
+  $('anzahlWahl').querySelectorAll('button').forEach(b => b.addEventListener('click', () => {
+    merkeLabor();
+    laborAnzahl = Number(b.dataset.anzahl);
+    $('anzahlWahl').querySelectorAll('button').forEach(x => x.setAttribute('aria-pressed', String(x === b)));
+    baueLabor();
+  }));
+
+  // Reiter
+  const reiter = { stufen: $('tabStufen'), spiel: $('tabSpiel'), labor: $('tabLabor') };
+  function wechsle(neu) {
+    if (modus === 'labor') merkeLabor();
+    modus = neu;
+    for (const [name, b] of Object.entries(reiter)) {
+      b.setAttribute('aria-selected', String(name === neu));
+      b.tabIndex = name === neu ? 0 : -1;
+    }
+    $('panelStufen').hidden = neu !== 'stufen';
+    $('panelSpiel').hidden = neu !== 'spiel';
+    $('panelLabor').hidden = neu !== 'labor';
+    tipp = null;
+    if (neu === 'stufen') zeigeStufe(stufe);
+    if (neu === 'spiel') { spielRunde = 0; spielPunkte = 0; neueSpielrunde(); history.replaceState(null, '', '#spiel'); }
+    if (neu === 'labor') { baueLabor(); history.replaceState(null, '', '#labor'); }
+  }
+  for (const [name, b] of Object.entries(reiter)) b.addEventListener('click', () => wechsle(name));
+  document.querySelector('.reiter').addEventListener('keydown', ev => {
+    const namen = Object.keys(reiter);
+    const i = namen.indexOf(modus);
+    if (ev.key === 'ArrowRight' || ev.key === 'ArrowLeft') {
+      const j = (i + (ev.key === 'ArrowRight' ? 1 : namen.length - 1)) % namen.length;
+      wechsle(namen[j]); reiter[namen[j]].focus(); ev.preventDefault();
+    }
+  });
+
+  // Schalter
+  $('optRichtungen').addEventListener('change', e => { opt.richtungen = e.target.checked; });
+  $('optZerlegung').addEventListener('change', e => { opt.zerlegung = e.target.checked; document.querySelectorAll('.nurZerlegung').forEach(x => x.hidden = !opt.zerlegung); });
+  $('optWerte').addEventListener('change', e => { opt.werte = e.target.checked; });
+  $('optBewegt').addEventListener('change', e => { opt.bewegt = e.target.checked; });
+
+  // Ablauf
+  function schritt(jetzt) {
+    const dt = vorher === null ? 0 : Math.min(0.05, (jetzt - vorher) / 1000);
+    vorher = jetzt;
+    if (opt.bewegt) {
+      zeit += dt;
+      mischUhr += dt;
+      if (mischUhr > 0.32) {
+        mischUhr = 0;
+        mischWinkel = mischWinkel.map(() => Math.random() * 180);
+      }
+    }
+    if (vorfuehrung.length) {
+      const v = vorfuehrung[0];
+      const e = elemente[v.i];
+      if (v.aktivieren) e.aktiv = true;
+      v.t += dt;
+      const f = Math.min(1, v.t / v.dauer);
+      e.winkel = v.von + (v.bis - v.von) * f;
+      if (f >= 1) {
+        vorfuehrung.shift();
+        if (!vorfuehrung.length && nachVorfuehrung) { const nf = nachVorfuehrung; nachVorfuehrung = null; nf(); }
+      }
+      aktualisiereRegler();
+    }
+    zeichne();
+    requestAnimationFrame(schritt);
+  }
+
+  new ResizeObserver(groesse).observe(bild);
+  groesse();
+
+  // Vollbild
+  if (document.fullscreenEnabled) {
+    const vb = $('vollbild');
+    vb.hidden = false;
+    vb.onclick = async () => {
+      try {
+        if (document.fullscreenElement) await document.exitFullscreen();
+        else await document.documentElement.requestFullscreen();
+      } catch { vb.hidden = true; }
+    };
+    document.addEventListener('fullscreenchange', () => {
+      vb.querySelector('.vollbild-text').textContent = document.fullscreenElement ? 'Vollbild beenden' : 'Vollbild';
+    });
+  }
+
+  // Start, auch direkt über die Adresse
+  const h = location.hash.toLowerCase();
+  const m = h.match(/^#stufe([1-5])$/);
+  if (h === '#spiel') wechsle('spiel');
+  else if (h === '#labor') wechsle('labor');
+  else { stufe = m ? Number(m[1]) - 1 : 0; wechsle('stufen'); }
+  requestAnimationFrame(schritt);
+})();
+</script>
+</body>
+</html>

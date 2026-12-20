@@ -81,6 +81,21 @@
   }
   .szenenkopf strong { color: var(--schrift); }
   canvas { display: block; width: 100%; height: clamp(330px, 50vh, 560px); background: #fbfcfb; touch-action: pan-y; }
+  .bildrahmen { position: relative; }
+  .ansichtwahl {
+    display: inline-flex; gap: 3px; padding: 3px; border: 1px solid var(--linie);
+    background: #e4eae7; border-radius: 10px;
+  }
+  .ansichtwahl button {
+    min-height: 34px; padding: 4px 11px; font-size: .88rem;
+    border-color: transparent; background: transparent; color: var(--leise);
+  }
+  .ansichtwahl button[aria-pressed="true"] {
+    background: var(--weiss); border-color: #b6c8c0; color: var(--schrift); box-shadow: 0 1px 3px #162e2c15;
+  }
+  .blicke { position: absolute; left: 10px; bottom: 10px; display: flex; gap: 6px; flex-wrap: wrap; }
+  .blicke button { min-height: 36px; padding: 4px 10px; font-size: .84rem; background: #ffffffe8; }
+  .blicke button[aria-pressed="true"] { background: var(--auswahl); border-color: #639184; color: #004f47; }
   .legende {
     display: flex; flex-wrap: wrap; column-gap: 22px; row-gap: 6px; padding: 9px 16px;
     border-top: 1px solid #e4eae7; background: #f8faf8; color: var(--leise); font-size: .9rem;
@@ -200,9 +215,20 @@
       <section class="szene" aria-label="Simulation">
         <div class="szenenkopf">
           <span id="szenentitel"><strong>Stufe 1</strong></span>
-          <span>Oben von der Seite, unten vom Schirm aus gesehen</span>
+          <span class="ansichtwahl" role="group" aria-label="Ansicht">
+            <button type="button" id="ansicht2d" aria-pressed="true">Seite und Kreise</button>
+            <button type="button" id="ansicht3d" aria-pressed="false">Raum (3D)</button>
+          </span>
         </div>
-        <canvas id="bild" role="img" aria-label="Lichtquelle, Polarisationsfolien und Schirm von der Seite. Darunter je ein Kreis, der vom Schirm aus zeigt, in welcher Richtung das Licht zwischen zwei Bauteilen schwingt."></canvas>
+        <div class="bildrahmen">
+          <canvas id="bild" role="img" aria-label="Lichtquelle, Polarisationsfolien und Schirm von der Seite. Darunter je ein Kreis, der vom Schirm aus zeigt, in welcher Richtung das Licht zwischen zwei Bauteilen schwingt."></canvas>
+          <div class="blicke" id="blicke" role="group" aria-label="Blickrichtung" hidden>
+            <button type="button" data-blick="seite" aria-pressed="false">Von der Seite</button>
+            <button type="button" data-blick="oben" aria-pressed="false">Von oben</button>
+            <button type="button" data-blick="schraeg" aria-pressed="true">Schräg</button>
+            <button type="button" data-blick="schirm" aria-pressed="false">Entlang des Strahls</button>
+          </div>
+        </div>
         <noscript><p>Öffnen Sie die Datei in einem Browser mit aktiviertem JavaScript.</p></noscript>
         <div class="legende">
           <span><i class="strich ausbreitung" aria-hidden="true"></i> Ausbreitungsrichtung</span>
@@ -294,7 +320,7 @@
 
     <details class="modell">
       <summary>Zum Modell</summary>
-      <p>Die Wellenlinie und die Doppelpfeile zeigen das schwingende elektrische Feld der Lichtwelle, keine Bewegung von Teilchen. Die Welle ist stark vergrößert und verlangsamt. Unpolarisiertes Licht ist als ständig wechselnde Mischung weniger Schwingungsrichtungen gezeichnet. Die Folien sind ideal: Sie lassen den Anteil parallel zur Durchlassrichtung ganz durch und verschlucken den Rest. Echte Folien verschlucken auch vom durchgelassenen Anteil etwas, gekreuzt lassen sie noch ein wenig Licht durch. Die Durchlassrichtung ist kein Spalt in der Folie. In welcher Richtung ein echtes Display polarisiert ist, hängt vom Gerät ab. Ob die Simulation stimmt, zeigt erst der Versuch mit echten Folien.</p>
+      <p>Die Wellenlinie und die Doppelpfeile zeigen das schwingende elektrische Feld der Lichtwelle, keine Bewegung von Teilchen. Die Welle ist stark vergrößert und verlangsamt. Unpolarisiertes Licht ist als ständig wechselnde Mischung weniger Schwingungsrichtungen gezeichnet. Die Folien sind ideal: Sie lassen den Anteil parallel zur Durchlassrichtung ganz durch und verschlucken den Rest. Echte Folien verschlucken auch vom durchgelassenen Anteil etwas, gekreuzt lassen sie noch ein wenig Licht durch. Die Durchlassrichtung ist kein Spalt in der Folie. In welcher Richtung ein echtes Display polarisiert ist, hängt vom Gerät ab. In der Raumansicht (3D) zeigen die kurzen Striche vom Strahl zur Wellenlinie, wie groß und in welche Richtung das Feld an dieser Stelle gerade zeigt. Alle diese Striche liegen in einer Ebene, wenn das Licht linear polarisiert ist. Ob die Simulation stimmt, zeigt erst der Versuch mit echten Folien.</p>
     </details>
   </main>
 </div>
@@ -518,6 +544,7 @@
     const W = breite, H = hoehe;
     g.setTransform(pv, 0, 0, pv, 0, 0);
     g.clearRect(0, 0, W, H);
+    if (ansicht3d) { const wege3 = lichtwege(); zeichne3d(W, H, wege3); anzeige(wege3); return; }
     const Hs = Math.round(H * 0.56);
     grenzeSeite = Hs;
     g.fillStyle = '#f2f6f4'; g.fillRect(0, Hs, W, H - Hs);
@@ -571,7 +598,7 @@
     // Bauteile
     elemente.forEach((e, i) => bauteil(e, xs[i], y0, R, wege));
     text('Modell: Welle stark vergrößert und verlangsamt', W - 10, 13, F.leise, 11.5, 600, 'right');
-    text('↔ waagerecht ziehen: Blick schwenken', 10, 13, F.leise, 11.5, 600, 'left');
+    text('Von der Seite · waagerecht ziehen schwenkt den Blick', 10, 13, F.leise, 11.5, 600, 'left');
 
     // Ausbreitungsrichtung
     if (opt.richtungen) {
@@ -607,12 +634,265 @@
     const letztes = elemente[n - 1];
     if (letztes.typ === 'schirm' && letztes.auge) fahrerblick(xs[n - 1], cy, rq, helligkeitAmSchirm(wege), W);
 
-    // Anzeige unter dem Bild
+    anzeige(wege);
+  }
+
+  // Anzeige unter dem Bild
+  function anzeige(wege) {
     const I = helligkeitAmSchirm(wege);
     $('hellbalken').style.width = (lichtAn ? I * 100 : 0) + '%';
     let wort = '–';
     if (lichtAn) wort = I < 0.02 ? 'dunkel' : I < 0.2 ? 'schwach' : I < 0.6 ? 'mittel' : 'hell';
     $('hellwert').textContent = wort + (opt.werte && lichtAn ? ' · ' + prozent(I) : '');
+  }
+
+  // ---------- Raumansicht (3D) ----------
+  // Weltkoordinaten: x längs des Strahls zum Schirm, y nach oben, z zum Betrachter der Seitenansicht.
+  // Eine Richtung w (Grad, von oben gemessen) ist (0, cos w, sin w); vom Schirm aus kippt positives w nach links.
+  let ansicht3d = false;
+  const kamera = { gier: 26, nick: 12 };
+  let kameraZiel = null;
+  const passung = { s: 0, x: 0, y: 0, n: 0, W: 0, H: 0 };
+  const BLICKE = { seite: { gier: 0, nick: 6 }, oben: { gier: 0, nick: 75 }, schraeg: { gier: 26, nick: 12 }, schirm: { gier: 90, nick: 0 } };
+  const v3dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+  const v3kreuz = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+  const v3norm = a => { const l = Math.hypot(a[0], a[1], a[2]) || 1; return [a[0] / l, a[1] / l, a[2] / l]; };
+
+  function zeichne3d(W, H, wege) {
+    const n = elemente.length;
+    const D = 4.2, R3 = 1.3, A3 = 0.85, LAM = 1.6;
+    const k = 2 * Math.PI / LAM, om = 2 * Math.PI * 0.55;
+    const X = i => i * D;
+    const mitte = X(n - 1) / 2;
+    const dist = 2.2 * X(n - 1) + 12;
+
+    // Schwenk zu einem festen Blick
+    if (kameraZiel) {
+      const dg = ((kameraZiel.gier - kamera.gier + 540) % 360) - 180;
+      const dn = kameraZiel.nick - kamera.nick;
+      kamera.gier += dg * 0.14; kamera.nick += dn * 0.14;
+      if (Math.abs(dg) < 0.2 && Math.abs(dn) < 0.2) { kamera.gier = kameraZiel.gier; kamera.nick = kameraZiel.nick; kameraZiel = null; }
+    }
+    const gi = rad(kamera.gier), ni = rad(kamera.nick);
+    const cam = [mitte + dist * Math.sin(gi) * Math.cos(ni), dist * Math.sin(ni), dist * Math.cos(gi) * Math.cos(ni)];
+    const vor = v3norm([mitte - cam[0], -cam[1], -cam[2]]);
+    const rechts = v3norm(v3kreuz(vor, [0, 1, 0]));
+    const hoch = v3kreuz(rechts, vor);
+    const roh = q => {
+      const d = [q[0] - cam[0], q[1] - cam[1], q[2] - cam[2]];
+      const z = v3dot(d, vor);
+      return [v3dot(d, rechts) / z, -v3dot(d, hoch) / z, z];
+    };
+    // 1: Strahl quer im Bild, 0: Blick entlang des Strahls
+    const schriftSicht = Math.max(0, Math.min(1, (0.9 - Math.abs(vor[0])) / 0.25));
+    // Bildschirm-oben quer zum Strahl: Beschriftungen und Pfeil richten sich nach dem Blick
+    const obenW = v3norm([0, hoch[1], hoch[2]]);
+    const auf = (x, r) => [x, r * obenW[1], r * obenW[2]];
+
+    // ins Bild einpassen, geglättet
+    let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
+    const umfasse = q => { const [a, b] = roh(q); x0 = Math.min(x0, a); x1 = Math.max(x1, a); y0 = Math.min(y0, b); y1 = Math.max(y1, b); };
+    for (let i = 0; i < n; i++) for (const a of [-1, 1]) for (const b of [-1, 1]) umfasse([X(i), a * R3, b * R3]);
+    if (schriftSicht > 0) for (let i = 0; i < n; i++) { umfasse(auf(X(i), R3 + 0.7)); umfasse(auf(X(i), -(R3 + (opt.richtungen ? 1.0 : 0.5)))); }
+    const oben = 26, unten = 54;
+    const sz = Math.min((W - 40) / (x1 - x0), (H - oben - unten) / (y1 - y0));
+    const ziel = { s: sz, x: W / 2 - sz * (x0 + x1) / 2, y: oben + (H - oben - unten) / 2 - sz * (y0 + y1) / 2 };
+    if (!passung.s || passung.n !== n || passung.W !== W || passung.H !== H) Object.assign(passung, ziel, { n, W, H });
+    else for (const key of ['s', 'x', 'y']) passung[key] += (ziel[key] - passung[key]) * 0.2;
+    const P3 = q => { const [a, b, z] = roh(q); return [passung.x + passung.s * a, passung.y + passung.s * b, z]; };
+    const massstab = q => passung.s / roh(q)[2];
+
+    // Zeichenhilfen
+    const richtung3 = w => [0, Math.cos(rad(w)), Math.sin(rad(w))];
+    const punkt = (x, r, w) => { const d = richtung3(w); return [x, r * d[1], r * d[2]]; };
+    const linie3 = (a, b, farbe, breiteLinie, alpha = 1) => {
+      const [ax, ay] = P3(a), [bx, by] = P3(b);
+      g.save(); g.globalAlpha = alpha; g.strokeStyle = farbe; g.lineWidth = breiteLinie; g.lineCap = 'round';
+      g.beginPath(); g.moveTo(ax, ay); g.lineTo(bx, by); g.stroke(); g.restore();
+    };
+    const flaeche3 = (punkte, fuellung, rand, breiteRand = 1.5, gestrichelt = false) => {
+      g.save(); g.beginPath();
+      punkte.forEach((q, j) => { const [x, y] = P3(q); if (j) g.lineTo(x, y); else g.moveTo(x, y); });
+      g.closePath();
+      if (fuellung) { g.fillStyle = fuellung; g.fill(); }
+      if (rand) { if (gestrichelt) g.setLineDash([6, 5]); g.strokeStyle = rand; g.lineWidth = breiteRand; g.stroke(); }
+      g.restore();
+    };
+    const scheibe = (x, r) => Array.from({ length: 56 }, (_, j) => { const a = j / 56 * 2 * Math.PI; return [x, r * Math.cos(a), r * Math.sin(a)]; });
+    const rechteck = (x, hl, hb, d) => {
+      const l = richtung3(d), q = richtung3(d + 90);
+      return [[hl, hb], [hl, -hb], [-hl, -hb], [-hl, hb]].map(([a, b]) => [x, a * l[1] + b * q[1], a * l[2] + b * q[2]]);
+    };
+    const doppel3 = (x, r, w, farbe, breiteLinie, gestrichelt = false) => {
+      const [ax, ay] = P3(punkt(x, -r, w)), [bx, by] = P3(punkt(x, r, w));
+      doppelpfeil(ax, ay, bx, by, farbe, breiteLinie, 9, gestrichelt);
+    };
+    const kurve = (c0, c1, w, amp, farbe, alpha, breiteLinie) => {
+      const d = richtung3(w);
+      g.save(); g.globalAlpha = alpha; g.strokeStyle = farbe; g.lineWidth = breiteLinie; g.lineJoin = 'round';
+      g.beginPath();
+      const schritt = LAM / 36;
+      for (let x = c0, j = 0; ; x += schritt, j++) {
+        const xx = Math.min(x, c1);
+        const e = amp * Math.sin(k * xx - om * zeit);
+        const [px, py] = P3([xx, e * d[1], e * d[2]]);
+        if (j) g.lineTo(px, py); else g.moveTo(px, py);
+        if (xx >= c1) break;
+      }
+      g.stroke(); g.restore();
+    };
+
+    // Teile sammeln und von hinten nach vorn zeichnen
+    const teile = [];
+    const dazu = (q, f) => teile.push({ z: roh(q)[2], f });
+    const spaeter = [];
+
+    // Wellen in Stücken einer halben Wellenlänge, damit die Reihenfolge stimmt
+    for (const w of wege) {
+      if (w.aus || w.I <= 0) continue;
+      const xa = X(w.von) + (elemente[w.von].typ === 'lampe' ? 0.5 : 0.1), xb = X(w.nach) - 0.1;
+      if (w.geheim) {
+        spaeter.push(() => { const [px, py] = P3([(xa + xb) / 2, 0, 0]); text('?', px, py, F.geheim, 28, 800); });
+        continue;
+      }
+      const amp = A3 * Math.sqrt(w.I);
+      const d = richtung3(w.w);
+      for (let c0 = xa; c0 < xb - 1e-6; c0 += LAM / 2) {
+        const c1 = Math.min(xb, c0 + LAM / 2);
+        dazu([(c0 + c1) / 2, 0, 0], () => {
+          linie3([c0, 0, 0], [c1, 0, 0], '#f3c94f', Math.max(2, 0.16 * massstab([(c0 + c1) / 2, 0, 0])), 0.18 + 0.4 * w.I);
+          if (w.unpol) {
+            for (const mw of mischWinkel) kurve(c0, c1, mw, amp * 0.9, F.schwingungHell, 0.65, 2);
+            return;
+          }
+          flaeche3([[c0, amp * d[1], amp * d[2]], [c1, amp * d[1], amp * d[2]], [c1, -amp * d[1], -amp * d[2]], [c0, -amp * d[1], -amp * d[2]]],
+            'rgba(181, 84, 30, 0.08)', 'rgba(181, 84, 30, 0.22)', 1);
+          const schritt = LAM / 8;
+          for (let xs = Math.ceil(c0 / schritt) * schritt; xs < c1; xs += schritt) {
+            const e = amp * Math.sin(k * xs - om * zeit);
+            linie3([xs, 0, 0], [xs, e * d[1], e * d[2]], F.schwingung, 1.4, 0.55);
+          }
+          kurve(c0, c1, w.w, amp, F.schwingung, 1, 2.6);
+        });
+      }
+    }
+
+    // Bauteile
+    elemente.forEach((e, i) => {
+      const x = X(i);
+      if (e.typ === 'lampe') {
+        dazu([x, 0, 0], () => {
+          const [px, py] = P3([x, 0, 0]);
+          const r = 0.42 * massstab([x, 0, 0]);
+          if (lichtAn) {
+            const verlauf = g.createRadialGradient(px, py, r * 0.3, px, py, r * 2.8);
+            verlauf.addColorStop(0, 'rgba(255, 226, 120, 0.85)'); verlauf.addColorStop(1, 'rgba(255, 226, 120, 0)');
+            g.fillStyle = verlauf; g.beginPath(); g.arc(px, py, r * 2.8, 0, 2 * Math.PI); g.fill();
+          }
+          g.beginPath(); g.arc(px, py, r, 0, 2 * Math.PI);
+          g.fillStyle = lichtAn ? '#ffe68a' : '#d8dedb'; g.fill();
+          g.strokeStyle = '#8b7a3a'; g.lineWidth = 1.5; g.stroke();
+        });
+      } else if (e.typ === 'display' || e.typ === 'navi') {
+        dazu([x, 0, 0], () => {
+          const dreh = e.typ === 'navi' ? e.winkel : 0;
+          flaeche3(rechteck(x, R3 * 0.95, R3 * 0.56, dreh), '#26302e', null);
+          flaeche3(rechteck(x + 0.01, R3 * 0.84, R3 * 0.46, dreh), lichtAn ? '#e8f2ff' : '#3a4543', null);
+          if (modus === 'spiel' && e.geheim && tipp !== null && !aufgeloest) doppel3(x + 0.02, R3 * 0.8, tipp, F.geheim, 2.5, true);
+        });
+        if (e.geheim && !aufgeloest) spaeter.push(() => { const [px, py] = P3([x, 0, 0]); text('?', px, py, F.geheim, 26, 800); });
+      } else if (e.typ === 'folie') {
+        dazu([x, 0, 0], () => {
+          if (e.aktiv === false) { flaeche3(scheibe(x, R3), null, '#9fb1ab', 1.6, true); return; }
+          const verdeckt = e.geheim && !aufgeloest;
+          const fuellung = e.brille ? 'rgba(38, 48, 46, 0.30)' : verdeckt ? 'rgba(91, 74, 134, 0.16)' : 'rgba(0, 121, 107, 0.12)';
+          flaeche3(scheibe(x, R3), fuellung, e.brille ? '#26302e' : '#5d827a', e.brille ? 3 : 1.8);
+          if (!verdeckt) doppel3(x, R3 * 0.86, e.winkel, F.durchlass, 3.2);
+          if (modus === 'spiel' && e.geheim && tipp !== null) doppel3(x, R3 * 0.86, tipp, F.geheim, 2.5, true);
+          // Zerlegung auf der Folie: Anteil parallel kommt durch, Anteil senkrecht wird verschluckt
+          if (opt.zerlegung && !verdeckt) {
+            const wi = wege.find(q => q.nach === i);
+            if (wi && !wi.unpol && !wi.aus && !wi.geheim && wi.I > 0) {
+              const a = A3 * Math.sqrt(wi.I);
+              const dl = rad(wi.w - e.winkel);
+              const par = a * Math.cos(dl), senk = a * Math.sin(dl);
+              const xe = x - 0.03;
+              const [mx, my] = P3([xe, 0, 0]);
+              const [ex, ey] = P3(punkt(xe, a, wi.w));
+              const [qx, qy] = P3(punkt(xe, par, e.winkel));
+              const [sx, sy] = P3(punkt(xe, senk, e.winkel + 90));
+              einfachpfeil(mx, my, ex, ey, F.schwingung, 2.4, 8);
+              if (Math.abs(par) > 0.03) einfachpfeil(mx, my, qx, qy, F.durchlass, 3, 8);
+              if (Math.abs(senk) > 0.03) {
+                g.save(); g.setLineDash([3, 4]); g.strokeStyle = F.verschluckt; g.lineWidth = 1.4;
+                g.beginPath(); g.moveTo(qx, qy); g.lineTo(ex, ey); g.stroke(); g.restore();
+                einfachpfeil(mx, my, sx, sy, F.verschluckt, 2, 7, true);
+              }
+            }
+          }
+        });
+      } else if (e.typ === 'schirm') {
+        dazu([x, 0, 0], () => {
+          const I = helligkeitAmSchirm(wege);
+          const vorn = cam[0] < x;
+          const alpha = vorn ? 0.95 : 0.12 + 0.45 * schriftSicht;
+          const ecken = [[x, R3, 0.8 * R3], [x, R3, -0.8 * R3], [x, -R3, -0.8 * R3], [x, -R3, 0.8 * R3]];
+          g.save(); g.globalAlpha = alpha;
+          flaeche3(ecken, lichtAn ? mischfarbe(Math.sqrt(I)) : mischfarbe(0), null);
+          g.restore();
+          flaeche3(ecken, null, '#5d6b67', 1.5);
+          if (e.auge && schriftSicht > 0) {
+            const [px, py] = P3([x + 0.05, 0, 0]);
+            const m = massstab([x, 0, 0]);
+            const a = 0.6 * m, b = 0.33 * m;
+            g.save(); g.globalAlpha = schriftSicht;
+            g.beginPath(); g.moveTo(px - a, py);
+            g.quadraticCurveTo(px, py - 2 * b, px + a, py); g.quadraticCurveTo(px, py + 2 * b, px - a, py); g.closePath();
+            g.fillStyle = '#fff'; g.fill(); g.strokeStyle = '#26302e'; g.lineWidth = 2; g.stroke();
+            g.beginPath(); g.arc(px, py, b * 0.85, 0, 2 * Math.PI); g.fillStyle = '#5a8796'; g.fill();
+            g.beginPath(); g.arc(px, py, b * 0.4, 0, 2 * Math.PI); g.fillStyle = '#162e2c'; g.fill();
+            g.restore();
+          }
+        });
+      }
+    });
+
+    teile.sort((a, b) => b.z - a.z);
+    for (const t of teile) t.f();
+    for (const f of spaeter) f();
+
+    // Beschriftungen, ausgeblendet beim Blick entlang des Strahls
+    if (schriftSicht > 0) {
+      g.save(); g.globalAlpha = schriftSicht;
+      elemente.forEach((e, i) => {
+        const [px, py] = P3(auf(X(i), R3 + 0.3));
+        const name = e.typ === 'folie' && e.aktiv === false ? 'Platz für ' + e.name : e.name;
+        text(name, px, py - 8, e.aktiv === false ? F.leise : F.text, 13.5, 700);
+        if (opt.werte && e.typ === 'folie' && e.aktiv !== false && (!e.geheim || aufgeloest)) {
+          const [ux, uy] = P3(auf(X(i), -R3 - 0.15));
+          text(winkelText(e), ux, uy + 9, F.leise, 12, 600);
+        }
+        if (e.typ === 'navi') {
+          const lage = Math.round(n180(e.winkel));
+          const [ux, uy] = P3(auf(X(i), -R3 - 0.15));
+          text(lage === 0 ? 'hochkant' : lage === 90 ? 'quer' : 'gedreht', ux, uy + 9, F.leise, 12, 600);
+        }
+      });
+      if (opt.werte) for (const w of wege) {
+        if (w.aus) continue;
+        const [px, py] = P3(auf((X(w.von) + X(w.nach)) / 2, R3 + 0.2));
+        text(w.geheim ? '?' : prozent(w.I), px, py, F.leise, 12, 700);
+      }
+      if (opt.richtungen) {
+        const [ax, ay] = P3(auf(X(0) - 0.3, -R3 - 0.5)), [bx, by] = P3(auf(X(n - 1) + 0.3, -R3 - 0.5));
+        einfachpfeil(ax, ay, bx, by, F.ausbreitung, 2.5, 10);
+        text('Ausbreitungsrichtung', (ax + bx) / 2, (ay + by) / 2 + 13, F.ausbreitung, 12.5, 700);
+      }
+      g.restore();
+    }
+    const blickText = schriftSicht >= 0.5 ? 'Raum' : vor[0] < 0 ? 'Blick vom Schirm zur Lichtquelle' : 'Blick von der Lichtquelle zum Schirm';
+    text(blickText + ' · ziehen dreht den Blick', 10, 13, schriftSicht >= 0.5 ? F.leise : F.text, 11.5, schriftSicht >= 0.5 ? 600 : 750, 'left');
+    text('Modell: Welle stark vergrößert und verlangsamt', W - 10, 13, F.leise, 11.5, 600, 'right');
   }
 
   function welle(xa, xb, y0, w, amp, k, om, farbe, alpha, lw, staebe = false) {
@@ -1194,19 +1474,46 @@
   let zug = null;
   bild.addEventListener('pointerdown', ev => {
     const r = bild.getBoundingClientRect();
-    if (ev.clientY - r.top > grenzeSeite) return;
-    zug = { x: ev.clientX, b: blick };
+    if (!ansicht3d && ev.clientY - r.top > grenzeSeite) return;
+    zug = { x: ev.clientX, y: ev.clientY, b: blick, gier: kamera.gier, nick: kamera.nick };
     bild.setPointerCapture(ev.pointerId);
   });
   bild.addEventListener('pointermove', ev => {
     const r = bild.getBoundingClientRect();
-    if (zug) setzeBlick(zug.b - (ev.clientX - zug.x) * 0.15);
-    bild.style.cursor = zug ? 'grabbing' : ev.clientY - r.top <= grenzeSeite ? 'grab' : 'default';
+    if (zug && ansicht3d) {
+      kameraZiel = null;
+      kamera.gier = zug.gier - (ev.clientX - zug.x) * 0.35;
+      kamera.nick = Math.max(-55, Math.min(75, zug.nick + (ev.clientY - zug.y) * 0.3));
+      markiereBlick(null);
+    } else if (zug) setzeBlick(zug.b - (ev.clientX - zug.x) * 0.15);
+    bild.style.cursor = zug ? 'grabbing' : ansicht3d || ev.clientY - r.top <= grenzeSeite ? 'grab' : 'default';
   });
   const zugEnde = () => { zug = null; };
   bild.addEventListener('pointerup', zugEnde);
   bild.addEventListener('pointercancel', zugEnde);
-  bild.addEventListener('dblclick', () => setzeBlick(35));
+  bild.addEventListener('dblclick', () => { if (ansicht3d) waehleBlick('schraeg'); else setzeBlick(35); });
+
+  // Ansicht wählen: Seite und Kreise oder Raum (3D)
+  const BESCHREIBUNG = {
+    zwei: bild.getAttribute('aria-label'),
+    drei: 'Raumansicht: Lichtquelle, Polarisationsfolien und Schirm auf einem Lichtstrahl. Die Welle und das schwingende Feld sind räumlich gezeichnet. Ziehen dreht den Blick.'
+  };
+  function markiereBlick(name) {
+    document.querySelectorAll('#blicke button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.blick === name)));
+  }
+  function waehleBlick(name) { kameraZiel = { ...BLICKE[name] }; markiereBlick(name); }
+  function setzeAnsicht(drei) {
+    ansicht3d = drei;
+    $('ansicht2d').setAttribute('aria-pressed', String(!drei));
+    $('ansicht3d').setAttribute('aria-pressed', String(drei));
+    $('blicke').hidden = !drei;
+    bild.style.touchAction = drei ? 'none' : 'pan-y';
+    bild.setAttribute('aria-label', drei ? BESCHREIBUNG.drei : BESCHREIBUNG.zwei);
+    passung.s = 0;
+  }
+  $('ansicht2d').addEventListener('click', () => setzeAnsicht(false));
+  $('ansicht3d').addEventListener('click', () => setzeAnsicht(true));
+  document.querySelectorAll('#blicke button').forEach(b => b.addEventListener('click', () => waehleBlick(b.dataset.blick)));
 
   new ResizeObserver(groesse).observe(bild);
   groesse();

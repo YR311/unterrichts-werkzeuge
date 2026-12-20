@@ -6,12 +6,16 @@
   Kette fest. Messlineal in beiden Diagrammen (zweimal tippen).
   Reiter „Aufträge“: feste Werte für die ganze Klasse (T = 2 s, c = 3,5 km/s,
   also λ = 7 km; Stationen bei 14 und 28 km), damit die Besprechung
-  gemeinsame Zahlen hat. Reiter „Geheime Welle“: zufällige Werte, Punkte.
-  Reiter „Freies Erkunden“: Periode und Ausbreitungsgeschwindigkeit
-  einstellbar. Einordnung nach I1: Unterstützung, kein Ersatz für einen
-  Versuch; ein echtes Beben ist eine Mischung vieler Frequenzen.
+  gemeinsame Zahlen hat. Reiter „Missionen“: Der Finger bewegt den Herd,
+  die Welle läuft mit c = 3,5 km/s; fünf Missionen (langsam schwanken,
+  schnell rütteln, λ = 7 km, Gleichtakt und Gegentakt von A und B) werden
+  live geprüft und mit Sternen belohnt. Reiter „Geheime Welle“: zufällige
+  Werte, Punkte. Reiter „Freies Erkunden“: Periode und
+  Ausbreitungsgeschwindigkeit einstellbar. Einordnung nach I1:
+  Unterstützung, kein Ersatz für einen Versuch; ein echtes Beben ist eine
+  Mischung vieler Frequenzen.
   Eigenständig und offline lauffähig. Direkt aufrufbar: #auftrag1 …
-  #auftrag5, #spiel, #erkunden.
+  #auftrag5, #missionen, #spiel, #erkunden.
 -->
 <html lang="de">
 <head>
@@ -148,6 +152,29 @@
   .regler .zeile { display: flex; justify-content: space-between; gap: 10px; }
   .regler output { font-variant-numeric: tabular-nums; color: var(--leise); }
   .regler input[type=range] { width: 100%; height: 34px; margin: 0; accent-color: var(--akzent); }
+  #kette.herdmodus { touch-action: none; cursor: ns-resize; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+  .seite h3 { font-size: 1.05rem; margin: 2px 0 6px; line-height: 1.25; }
+  .schrittleiste button.geschafft { border-color: #c79a2e; background: #fff8e6; }
+  .schrittleiste button.geschafft[aria-current="step"] { background: var(--akzent); color: var(--weiss); }
+  .sterne { color: #b07d12; letter-spacing: .08em; }
+  .herdanzeige {
+    display: flex; justify-content: space-between; gap: 8px; flex-wrap: wrap;
+    padding: 8px 10px; margin: 0 0 12px; border-radius: 9px; background: #f8f1ee;
+    color: #7c3a22; font-weight: 700; font-variant-numeric: tabular-nums;
+  }
+  .missionstatus { color: var(--leise); font-size: .93rem; font-variant-numeric: tabular-nums; min-height: 2.6em; }
+  .takt { margin: 2px 0 12px; }
+  .taktkopf { font-size: .9rem; font-weight: 700; margin-bottom: 6px; }
+  .taktskala {
+    position: relative; height: 18px; border-radius: 9px; border: 1px solid var(--linie);
+    background: linear-gradient(90deg, #a3418a40, #eef3f0 50%, #1c6eae40);
+  }
+  .taktskala::after { content: ""; position: absolute; left: 50%; top: 3px; bottom: 3px; width: 1px; background: #9db0a9; }
+  .taktnadel {
+    position: absolute; top: -5px; width: 6px; height: 26px; margin-left: -3px; border-radius: 3px;
+    background: var(--schrift); transition: left .15s linear;
+  }
+  .taktbeschriftung { display: flex; justify-content: space-between; font-size: .85rem; color: var(--leise); margin-top: 4px; }
   .hinweisMessen { margin-top: 14px; padding-top: 10px; border-top: 1px solid var(--linie); color: var(--leise); font-size: .9rem; }
   .unten { margin-top: 14px; display: grid; gap: 4px; }
   .unten details { color: var(--leise); font-size: .93rem; }
@@ -181,6 +208,7 @@
   <header class="kopf">
     <div class="reiter" role="tablist" aria-label="Bereich auswählen">
       <button id="tabAuftraege" type="button" role="tab" aria-selected="true">Aufträge</button>
+      <button id="tabMissionen" type="button" role="tab" aria-selected="false" tabindex="-1">Missionen</button>
       <button id="tabSpiel" type="button" role="tab" aria-selected="false" tabindex="-1">Geheime Welle</button>
       <button id="tabErkunden" type="button" role="tab" aria-selected="false" tabindex="-1">Freies Erkunden</button>
     </div>
@@ -199,8 +227,8 @@
           <button id="los" class="hauptaktion" type="button" style="min-width:86px">Start</button>
           <button id="knips" type="button" disabled>Momentaufnahme</button>
           <div class="rechts">
-            <label class="schalter"><input id="berg" type="checkbox"> Wellenberg zeigen</label>
-            <label class="schalter"><input id="zeitlupe" type="checkbox"> Zeitlupe</label>
+            <label class="schalter" id="schalterBerg"><input id="berg" type="checkbox"> Wellenberg zeigen</label>
+            <label class="schalter" id="schalterZeitlupe"><input id="zeitlupe" type="checkbox"> Zeitlupe</label>
             <button id="neu" type="button">Zurücksetzen</button>
           </div>
         </div>
@@ -241,6 +269,25 @@
           <button id="weiter" type="button" style="width:100%">Weiter</button>
         </div>
 
+        <div id="panelMissionen" hidden>
+          <h2>Missionen: Sie sind der Herd</h2>
+          <p>Ihr Finger auf der Teilchenkette bewegt den Herd. Die Welle läuft immer mit c = 3,5 km/s.</p>
+          <p class="spielstand"><span id="missionNr">Mission 1</span><span id="sterneGesamt">0 von 7 Sternen</span></p>
+          <nav class="schrittleiste" id="missionsleiste" aria-label="Missionen"></nav>
+          <h3 id="missionTitel"></h3>
+          <p id="missionText"></p>
+          <p id="missionZusatz" class="stand" hidden></p>
+          <div class="takt" id="takt" hidden>
+            <div class="taktkopf">Wie bewegen sich A und B zueinander?</div>
+            <div class="taktskala"><span class="taktnadel" id="taktnadel"></span></div>
+            <div class="taktbeschriftung"><span>Gegentakt</span><span id="taktText"></span><span>Gleichtakt</span></div>
+          </div>
+          <p class="herdanzeige"><span>Ihr Herd</span><span id="herdWerte">in Ruhe</span></p>
+          <p id="missionStatus" class="missionstatus"></p>
+          <p id="missionRueck" class="rueckmeldung" role="status"></p>
+          <button id="missionWeiter" type="button" style="width:100%">Weiter</button>
+        </div>
+
         <div id="panelSpiel" hidden>
           <h2>Geheime Welle</h2>
           <p class="spielstand"><span id="runde">Welle 1</span><span id="punkte">0 Punkte</span></p>
@@ -273,6 +320,7 @@
       <details>
         <summary>Zum Modell</summary>
         <p>Die Kugeln stehen für Bodenteilchen. Der Herd schwingt gleichmäßig mit einer einzigen Periode, deshalb ist die Welle eine Sinuswelle. Die Auslenkung ist stark vergrößert und quer zur Laufrichtung gezeichnet. In welche Richtung der Boden an einer echten Station schwingt, zeigt das Modell nicht. Ein echtes Beben ist eine Mischung vieler Frequenzen, und seine Wellen werden mit der Entfernung schwächer. Beides lässt das Modell weg.</p>
+        <p>In den Missionen bewegt Ihr Finger den Herd. Die Kette gibt jede Bewegung unverändert weiter, auch eine unregelmäßige. Im echten Boden würde die Welle unterwegs schwächer und verformt.</p>
       </details>
       <details>
         <summary>Musterfassung zum Vergleichen</summary>
@@ -281,6 +329,8 @@
           <li><strong>Momentaufnahme:</strong> die ganze Welle zu einem Zeitpunkt. Daraus liest man die Wellenlänge λ ab, den Abstand zweier Wellenberge.</li>
           <li>In einer Periode läuft die Welle genau eine Wellenlänge weit. Deshalb gilt c = λ/T = λ · f.</li>
           <li>Schnelles Rütteln bedeutet eine große Frequenz, langsames Schwanken eine kleine.</li>
+          <li>Die Frequenz gibt der Herd vor, die Ausbreitungsgeschwindigkeit ändert sich dadurch nicht. Schwingt der Herd schneller, wird die Wellenlänge kleiner: λ = c/f.</li>
+          <li>Liegen zwei Orte eine Wellenlänge oder ein Vielfaches davon auseinander, schwingen sie im Gleichtakt. Bei einer halben Wellenlänge mehr schwingen sie im Gegentakt.</li>
         </ul>
       </details>
     </div>
@@ -308,8 +358,37 @@
   let blitz = 0;                 // Aufhellen der Kette beim Festhalten
   let streifenListe = null;      // eigene Seismogramm-Streifen, sonst die Stationen
   const mess = { seismo: [], foto: [] };
+  let tA = 0;                    // Beginn des Zeitfensters im Seismogramm (Missionen: läuft mit)
+
+  // Missionen: Der Herd folgt dem Finger, seine Bewegung wird aufgezeichnet
+  const H_SCHRITT = 0.01, H_N = 16384;            // 10 ms je Wert, gut 160 s Gedächtnis
+  const herdPuffer = new Float32Array(H_N);
+  let herdK = -1;                // letzter geschriebener Index
+  let herdJetzt = 0, herdZiel = 0, herdGefuehrt = false, tastenZiel = 0;
+  let fotoProfil = null;         // festgehaltene Kette in den Missionen
+  let jubel = 0, jubelText = ''; // Erfolgsanzeige in der Kette, klingt in 3 s ab
+  let finale = 0;                // alle Sterne: geschmückter Baum, klingt in 8 s ab
+  function herdLeeren() { herdPuffer.fill(0); herdK = -1; herdJetzt = 0; herdZiel = tastenZiel; fotoProfil = null; }
+  function herdWert(t) {
+    if (t < 0 || herdK < 0) return 0;
+    const k = t / H_SCHRITT;
+    if (k >= herdK) return herdPuffer[herdK % H_N];
+    const k0 = Math.floor(k);
+    if (k0 < herdK - H_N + 2) return 0;
+    const a = herdPuffer[k0 % H_N], b = herdPuffer[(k0 + 1) % H_N];
+    return a + (b - a) * (k - k0);
+  }
+  function herdAufzeichnen(t0, t1, u0, u1) {
+    const kEnde = Math.floor(t1 / H_SCHRITT + 1e-9);
+    for (let k = herdK + 1; k <= kEnde; k++) {
+      const a = t1 > t0 ? Math.max(0, Math.min(1, (k * H_SCHRITT - t0) / (t1 - t0))) : 1;
+      herdPuffer[k % H_N] = u0 + (u1 - u0) * a;
+    }
+    herdK = Math.max(herdK, kEnde);
+  }
 
   const auslenkung = (x, t, periode = T) => {
+    if (modus === 'missionen') return herdWert(t - x / c);
     if (t < x / c) return 0;
     return Math.sin(2 * Math.PI * (t / periode - x / (c * periode)));
   };
@@ -332,8 +411,9 @@
   const RAND_L = 46, RAND_R = 50;
   const xPix = (l, x) => RAND_L + (l.b - RAND_L - RAND_R) * x / LAENGE;
   const xAusPix = (l, px) => (px - RAND_L) / (l.b - RAND_L - RAND_R) * LAENGE;
-  const tPix = (l, t) => RAND_L + (l.b - RAND_L - RAND_R) * t / DAUER;
-  const tAusPix = (l, px) => (px - RAND_L) / (l.b - RAND_L - RAND_R) * DAUER;
+  const tPix = (l, t) => RAND_L + (l.b - RAND_L - RAND_R) * (t - tA) / DAUER;
+  const tAusPix = (l, px) => tA + (px - RAND_L) / (l.b - RAND_L - RAND_R) * DAUER;
+  const herdmodus = () => modus === 'missionen';
 
   function schrift(g, t, x, y, farbe = F.text, groesse = 12, gewicht = 650, ausrichtung = 'center', basis = 'middle') {
     g.fillStyle = farbe;
@@ -361,15 +441,41 @@
     g.stroke();
     // Teilchen: mindestens vier je Wellenlänge, sonst eines je Kilometer
     const lambda = c * T;
-    const abstand = lambda / Math.max(4, Math.round(lambda));
+    const abstand = herdmodus() ? 0.5 : lambda / Math.max(4, Math.round(lambda));
     const radius = abstand < 0.7 ? 2.4 : 3.2;
     for (let x = 0; x <= LAENGE + 1e-9; x += abstand) {
       const px = xPix(l, x), y = y0 - amp * auslenkung(x, zeit);
       g.beginPath(); g.arc(px, y, radius, 0, 2 * Math.PI);
       g.fillStyle = F.teilchen; g.fill();
     }
+    // Missionen: Griff am Herd, Hinweis vor dem ersten Ziehen
+    if (herdmodus()) {
+      const hx = xPix(l, 0), hy = y0 - amp * herdJetzt;
+      g.save();
+      g.strokeStyle = F.herd; g.lineWidth = 1.5; g.globalAlpha = 0.5;
+      g.beginPath(); g.moveTo(hx - 13, y0 - amp - 6); g.lineTo(hx - 13, y0 + amp + 6); g.stroke();
+      for (const s of [-1, 1]) {
+        const ys = y0 + s * (amp + 6);
+        g.beginPath(); g.moveTo(hx - 13, ys + s * 5); g.lineTo(hx - 17, ys - s * 1); g.lineTo(hx - 9, ys - s * 1); g.closePath();
+        g.fillStyle = F.herd; g.fill();
+      }
+      g.globalAlpha = 1;
+      g.beginPath(); g.arc(hx, hy, 8, 0, 2 * Math.PI);
+      g.fillStyle = herdGefuehrt ? F.herd : '#fff'; g.fill();
+      g.lineWidth = 2.5; g.strokeStyle = F.herd; g.stroke();
+      g.restore();
+      if (herdK < 0 && !herdGefuehrt) {
+        const txt = 'Finger auf die Kette legen und auf und ab bewegen';
+        g.font = '700 13px system-ui, -apple-system, "Segoe UI", sans-serif';
+        const w = g.measureText(txt).width + 18;
+        const mx = (xPix(l, 0) + xPix(l, LAENGE)) / 2;
+        g.fillStyle = 'rgba(248, 241, 238, 0.95)';
+        g.fillRect(mx - w / 2, y0 - amp - 2, w, 24);
+        schrift(g, txt, mx, y0 - amp + 10, '#7c3a22', 13, 700);
+      }
+    }
     // erster Wellenberg, läuft eine Viertelwellenlänge hinter der Front
-    if ($('berg').checked && zeit >= T / 4) {
+    if (!herdmodus() && $('berg').checked && zeit >= T / 4) {
       const xb = c * (zeit - T / 4);
       if (xb <= LAENGE) {
         const px = xPix(l, xb), yb = y0 - amp - 8;
@@ -413,6 +519,57 @@
     achsenpfeil(l, g, xPix(l, LAENGE), ya - 6, 'x in km');
     // Blitz beim Festhalten der Momentaufnahme
     if (blitz > 0) { g.fillStyle = `rgba(255, 255, 255, ${0.75 * blitz})`; g.fillRect(0, 0, l.b, l.h); }
+    // Erfolg einer Mission
+    if (herdmodus() && jubel > 0) {
+      g.save();
+      g.globalAlpha = Math.min(1, jubel * 4);
+      g.font = '800 20px system-ui, -apple-system, "Segoe UI", sans-serif';
+      const w = g.measureText(jubelText).width + 40, hb = 44;
+      const mx = (xPix(l, 0) + xPix(l, LAENGE)) / 2, my = y0 - 2;
+      const s = 1 + 0.08 * Math.max(0, jubel - 0.85) / 0.15;
+      g.translate(mx, my); g.scale(s, s);
+      const r = hb / 2;
+      g.beginPath();
+      g.moveTo(-w / 2 + r, -r); g.lineTo(w / 2 - r, -r); g.arc(w / 2 - r, 0, r, -Math.PI / 2, Math.PI / 2);
+      g.lineTo(-w / 2 + r, r); g.arc(-w / 2 + r, 0, r, Math.PI / 2, 3 * Math.PI / 2); g.closePath();
+      g.fillStyle = '#fff8e6'; g.fill();
+      g.lineWidth = 2.5; g.strokeStyle = '#c79a2e'; g.stroke();
+      schrift(g, jubelText, 0, 1, '#8a5a00', 20, 800);
+      g.restore();
+    }
+    if (herdmodus() && finale > 0) weihnachtsbaum(l, g);
+  }
+
+  function stern(g, x, y, r, farbe) {
+    g.beginPath();
+    for (let i = 0; i < 10; i++) {
+      const rr = i % 2 ? r * 0.45 : r, a = -Math.PI / 2 + i * Math.PI / 5;
+      g.lineTo(x + rr * Math.cos(a), y + rr * Math.sin(a));
+    }
+    g.closePath(); g.fillStyle = farbe; g.fill();
+  }
+
+  // Alle Sterne gesammelt: Die sieben Sterne schmücken einen Baum
+  function weihnachtsbaum(l, g) {
+    g.save();
+    g.globalAlpha = Math.min(1, finale * 6);
+    g.fillStyle = 'rgba(255, 255, 255, 0.9)'; g.fillRect(0, 0, l.b, l.h);
+    const h = l.h * 0.8, mx = l.b / 2 - h * 0.55, oben = l.h * 0.12;
+    const breite = h * 0.62, gruen = '#2f6b3a';
+    g.fillStyle = '#7a4a2a';
+    g.fillRect(mx - h * 0.05, oben + h * 0.87, h * 0.1, h * 0.13);
+    for (let i = 0; i < 3; i++) {                         // drei Etagen, die untere endet bei 0,88
+      const y0 = oben + h * (0.1 + i * 0.22), y1 = y0 + h * 0.34, b = breite * (0.5 + i * 0.25);
+      g.beginPath(); g.moveTo(mx, y0); g.lineTo(mx + b / 2, y1); g.lineTo(mx - b / 2, y1); g.closePath();
+      g.fillStyle = gruen; g.fill();
+    }
+    const kugeln = [[-0.08, 0.38], [0.1, 0.4], [-0.17, 0.6], [0.16, 0.62], [-0.24, 0.82], [0.23, 0.84]];
+    const funkeln = 0.85 + 0.15 * Math.sin(performance.now() / 180);
+    for (const [dx, dy] of kugeln) stern(g, mx + dx * h, oben + dy * h, h * 0.055 * funkeln, '#e0a91b');
+    stern(g, mx, oben + h * 0.08, h * 0.1 * funkeln, '#f2b705');
+    schrift(g, 'Frohe Feiertage!', mx + h * 0.55, l.h * 0.42, '#2f6b3a', Math.min(30, l.h * 0.16), 800, 'left');
+    schrift(g, `Alle ${STERNE_GESAMT} Sterne gesammelt`, mx + h * 0.55, l.h * 0.62, '#8a5a00', Math.min(17, l.h * 0.09), 700, 'left');
+    g.restore();
   }
 
   // Pfeil am Achsenende, Titel im freien Rand rechts darüber
@@ -426,13 +583,13 @@
 
   function achseZeit(l, g, yUnten) {
     g.strokeStyle = F.linie; g.lineWidth = 1;
-    g.beginPath(); g.moveTo(tPix(l, 0), yUnten); g.lineTo(tPix(l, DAUER), yUnten); g.stroke();
-    for (let t = 0; t <= DAUER; t += 1) {
+    g.beginPath(); g.moveTo(tPix(l, tA), yUnten); g.lineTo(tPix(l, tA + DAUER), yUnten); g.stroke();
+    for (let t = Math.ceil(tA - 1e-9); t <= tA + DAUER + 1e-9; t += 1) {
       const px = tPix(l, t);
       g.beginPath(); g.moveTo(px, yUnten); g.lineTo(px, yUnten + (t % 2 ? 3 : 6)); g.stroke();
       if (t % 2 === 0) schrift(g, String(t), px, yUnten + 14, F.leise, 10.5, 600);
     }
-    achsenpfeil(l, g, tPix(l, DAUER), yUnten, 't in s');
+    achsenpfeil(l, g, tPix(l, tA + DAUER), yUnten, 't in s');
   }
 
   function achseOrt(l, g, yUnten) {
@@ -482,10 +639,13 @@
     const yUnten = l.h - 22;
     const liste = streifenListe || stationen;
     const streifen = (yUnten - 8) / liste.length;
-    const ticks = Array.from({ length: DAUER + 1 }, (_, i) => i);
+    tA = herdmodus() ? Math.max(0, zeit - DAUER) : 0;
+    if (mess.seismo.some(v => v < tA)) mess.seismo = [];
+    const ticks = Array.from({ length: DAUER + 1 }, (_, i) => Math.ceil(tA - 1e-9) + i).filter(t => t <= tA + DAUER + 1e-9);
     rasterLinien(l, g, 6, yUnten, ticks, tPix);
+    const fotoSichtbar = fotoZeit !== null && fotoZeit >= tA;
     // Zeitpunkt der Momentaufnahme
-    if (fotoZeit !== null) {
+    if (fotoSichtbar) {
       const pf = tPix(l, fotoZeit);
       g.save(); g.strokeStyle = F.welle; g.globalAlpha = 0.55; g.lineWidth = 1.5; g.setLineDash([2, 4]);
       g.beginPath(); g.moveTo(pf, 6); g.lineTo(pf, yUnten); g.stroke(); g.restore();
@@ -496,28 +656,28 @@
       const periode = s.T || T;
       g.strokeStyle = '#d5dfdb'; g.lineWidth = 1;
       g.beginPath(); g.moveTo(tPix(l, 0), ym); g.lineTo(tPix(l, DAUER), ym); g.stroke();
-      schrift(g, s.name, 18, ym - 7, s.farbe, 15, 800);
+      schrift(g, s.name, 18, ym - 7, s.farbe, s.name.length > 1 ? 11.5 : 15, 800);
       schrift(g, s.zusatz || zahl(s.x, s.x % 1 ? 1 : 0) + ' km', 18, ym + 9, s.farbe, 10, 650);
       g.strokeStyle = s.farbe; g.lineWidth = 2;
       g.beginPath();
-      const bis = Math.min(zeit, DAUER);
+      const bis = Math.min(zeit, tA + DAUER);
       const schrittT = DAUER / (l.b - RAND_L - RAND_R) * 0.5;
-      for (let t = 0; t <= bis + 1e-9; t += schrittT) {
+      for (let t = tA; t <= bis + 1e-9; t += schrittT) {
         const px = tPix(l, t), y = ym - amp * auslenkung(s.x, t, periode);
-        if (t === 0) g.moveTo(px, y); else g.lineTo(px, y);
+        if (t === tA) g.moveTo(px, y); else g.lineTo(px, y);
       }
       g.lineTo(tPix(l, bis), ym - amp * auslenkung(s.x, bis, periode));
       g.stroke();
-      if (zeit > 0 && zeit < DAUER) {
+      if (zeit > 0 && (herdmodus() || zeit < DAUER)) {
         g.beginPath(); g.arc(tPix(l, bis), ym - amp * auslenkung(s.x, bis, periode), 3.5, 0, 2 * Math.PI);
         g.fillStyle = s.farbe; g.fill();
       }
-      if (fotoZeit !== null && !s.T) {
+      if (fotoSichtbar && !s.T) {
         g.beginPath(); g.arc(tPix(l, fotoZeit), ym - amp * auslenkung(s.x, fotoZeit), 5, 0, 2 * Math.PI);
         g.fillStyle = '#fff'; g.fill(); g.strokeStyle = s.farbe; g.lineWidth = 2.5; g.stroke();
       }
     });
-    if (fotoZeit !== null) {
+    if (fotoSichtbar) {
       const pf = tPix(l, fotoZeit), links = pf > l.b - 130;
       g.font = '700 11px system-ui, -apple-system, "Segoe UI", sans-serif';
       const bt = g.measureText('Momentaufnahme').width + 8;
@@ -527,6 +687,23 @@
     }
     achseZeit(l, g, yUnten);
     messlinien(l, g, mess.seismo, 6, yUnten, tPix, 's', 'Δt');
+  }
+
+  // Festgehaltenes Profil der Kette (Missionen), sonst aus der Sinuswelle berechnet
+  const FOTO_SCHRITT = 0.05;
+  function fotoWert(x) {
+    if (!fotoProfil) return auslenkung(x, fotoZeit);
+    const k = Math.max(0, Math.min(fotoProfil.length - 1.001, x / FOTO_SCHRITT)), k0 = Math.floor(k);
+    return fotoProfil[k0] + (fotoProfil[k0 + 1] - fotoProfil[k0]) * (k - k0);
+  }
+  function knipsen() {
+    fotoZeit = zeit; mess.foto = []; blitz = 1;
+    fotoProfil = null;
+    if (herdmodus()) {
+      fotoProfil = new Float32Array(Math.round(LAENGE / FOTO_SCHRITT) + 1);
+      for (let i = 0; i < fotoProfil.length; i++) fotoProfil[i] = auslenkung(i * FOTO_SCHRITT, zeit);
+    }
+    zeichne();
   }
 
   function zeichneFoto() {
@@ -547,7 +724,7 @@
     g.strokeStyle = F.welle; g.lineWidth = 2.2;
     g.beginPath();
     for (let px = xPix(l, 0); px <= xPix(l, LAENGE); px += 1) {
-      const y = ym - amp * auslenkung(xAusPix(l, px), fotoZeit);
+      const y = ym - amp * fotoWert(xAusPix(l, px));
       if (px === xPix(l, 0)) g.moveTo(px, y); else g.lineTo(px, y);
     }
     g.stroke();
@@ -555,7 +732,7 @@
       const px = xPix(l, s.x);
       g.beginPath(); g.moveTo(px, yUnten); g.lineTo(px - 5, yUnten - 8); g.lineTo(px + 5, yUnten - 8); g.closePath();
       g.fillStyle = s.farbe; g.fill();
-      g.beginPath(); g.arc(px, ym - amp * auslenkung(s.x, fotoZeit), 5, 0, 2 * Math.PI);
+      g.beginPath(); g.arc(px, ym - amp * fotoWert(s.x), 5, 0, 2 * Math.PI);
       g.fillStyle = '#fff'; g.fill(); g.strokeStyle = s.farbe; g.lineWidth = 2.5; g.stroke();
     }
     achseOrt(l, g, yUnten);
@@ -564,44 +741,83 @@
 
   function zeichne() {
     zeichneKette(); zeichneSeismo(); zeichneFoto();
-    $('uhr').textContent = zahl(Math.min(zeit, DAUER)) + ' s';
+    $('uhr').textContent = zahl(herdmodus() ? zeit : Math.min(zeit, DAUER)) + ' s';
     $('fototitel').textContent = fotoZeit === null ? 'Momentaufnahme' : `Momentaufnahme bei t = ${zahl(fotoZeit)} s`;
   }
 
   // Bedienung
   function setzeLaeuft(an) {
     laeuft = an;
-    $('los').textContent = an ? 'Pause' : zeit >= DAUER ? 'Ende' : zeit > 0 ? 'Weiter' : 'Start';
-    $('los').disabled = !an && zeit >= DAUER;
+    const ende = !herdmodus() && zeit >= DAUER;
+    $('los').textContent = an ? 'Pause' : ende ? 'Ende' : zeit > 0 ? 'Weiter' : 'Start';
+    $('los').disabled = !an && ende;
     $('knips').disabled = zeit <= 0;
   }
   function zuruecksetzen() {
-    zeit = 0; fotoZeit = null; mess.seismo = []; mess.foto = [];
+    zeit = 0; fotoZeit = null; fotoProfil = null; mess.seismo = []; mess.foto = [];
+    if (herdmodus()) { herdLeeren(); missionAuswerten(); }
     setzeLaeuft(false);
     zeichne();
   }
   $('los').addEventListener('click', () => setzeLaeuft(!laeuft));
   $('neu').addEventListener('click', zuruecksetzen);
-  $('knips').addEventListener('click', () => { fotoZeit = zeit; mess.foto = []; blitz = 1; zeichne(); });
+  $('knips').addEventListener('click', knipsen);
 
   // Messen durch Tippen
-  function messHandler(id, umrechnen, max) {
+  function messHandler(id, umrechnen, grenzen) {
     const l = leinwand[id];
     l.el.addEventListener('pointerdown', ev => {
       if (id === 'foto' && fotoZeit === null) return;
       const r = l.el.getBoundingClientRect();
-      const v = Math.max(0, Math.min(max, umrechnen(l, ev.clientX - r.left)));
+      const [min, max] = grenzen();
+      const v = Math.max(min, Math.min(max, umrechnen(l, ev.clientX - r.left)));
       const liste = mess[id];
       if (liste.length >= 2) mess[id] = [v]; else liste.push(v);
       zeichne();
     });
   }
-  messHandler('seismo', tAusPix, DAUER);
-  messHandler('foto', xAusPix, LAENGE);
+  messHandler('seismo', tAusPix, () => [tA, tA + DAUER]);
+  messHandler('foto', xAusPix, () => [0, LAENGE]);
+
+  // Missionen: Der Finger bewegt den Herd
+  let herdZeiger = null;
+  const kette = leinwand.kette;
+  function herdAusZeiger(ev) {
+    const r = kette.el.getBoundingClientRect();
+    const y0 = kette.h * 0.38, amp = Math.min(30, kette.h * 0.16);
+    herdZiel = Math.tanh((y0 - (ev.clientY - r.top)) / (amp * 1.15));
+  }
+  kette.el.addEventListener('pointerdown', ev => {
+    if (!herdmodus()) return;
+    herdZeiger = ev.pointerId;     // der zuletzt aufgesetzte Finger führt, auch wenn ein Loslassen verloren ging
+    try { kette.el.setPointerCapture(ev.pointerId); } catch { /* synthetische Zeiger */ }
+    herdGefuehrt = true; herdAusZeiger(ev); herdJetzt = herdZiel;
+    if (!laeuft) setzeLaeuft(true);
+    ev.preventDefault();
+  });
+  kette.el.addEventListener('pointermove', ev => { if (ev.pointerId === herdZeiger) herdAusZeiger(ev); });
+  const herdLoslassen = ev => {
+    if (ev.pointerId !== herdZeiger) return;
+    herdZeiger = null; herdGefuehrt = false; herdZiel = tastenZiel;
+  };
+  kette.el.addEventListener('pointerup', herdLoslassen);
+  kette.el.addEventListener('pointercancel', herdLoslassen);
+  kette.el.addEventListener('lostpointercapture', herdLoslassen);
+  kette.el.addEventListener('keydown', ev => {
+    if (!herdmodus() || !['ArrowUp', 'ArrowDown'].includes(ev.key)) return;
+    tastenZiel = ev.key === 'ArrowUp' ? 1 : -1;
+    if (!herdGefuehrt) herdZiel = tastenZiel;
+    if (!laeuft) setzeLaeuft(true);
+    ev.preventDefault();
+  });
+  kette.el.addEventListener('keyup', ev => {
+    if (!['ArrowUp', 'ArrowDown'].includes(ev.key)) return;
+    tastenZiel = 0;
+    if (!herdGefuehrt) herdZiel = 0;
+  });
 
   // Stationen verschieben
   let gezogen = null;
-  const kette = leinwand.kette;
   kette.el.addEventListener('pointerdown', ev => {
     if (!verschiebbar) return;
     const r = kette.el.getBoundingClientRect();
@@ -739,7 +955,7 @@
       });
       ein.append(knopf);
     }
-    $('weiter').textContent = i < AUFTRAEGE.length - 1 ? `Weiter zu Auftrag ${i + 2}` : 'Zur geheimen Welle';
+    $('weiter').textContent = i < AUFTRAEGE.length - 1 ? `Weiter zu Auftrag ${i + 2}` : 'Zu den Missionen';
     const nav = $('schrittleiste');
     nav.replaceChildren();
     AUFTRAEGE.forEach((x, j) => {
@@ -755,7 +971,7 @@
   }
   $('weiter').addEventListener('click', () => {
     if (auftrag < AUFTRAEGE.length - 1) zeigeAuftrag(auftrag + 1);
-    else wechsle('spiel');
+    else wechsle('missionen');
   });
   function waehleWelle(n) {
     T = n === 1 ? 0.5 : 3; c = 3.5;
@@ -765,6 +981,223 @@
   // Die Seismogramme zeigen beide Wellen; die Knöpfe wählen nur die Welle in der Kette
   $('welle1').addEventListener('click', () => { waehleWelle(1); fotoZeit = null; mess.foto = []; });
   $('welle2').addEventListener('click', () => { waehleWelle(2); fotoZeit = null; mess.foto = []; });
+
+  // Missionen: Auswertung der aufgezeichneten Bewegung
+  // Schwingungen an einem Ort: Zickzack über die Extrema (mindestens 0,35 Hub),
+  // Periode = Abstand zweier Aufwärtsdurchgänge durch die Mitte zwischen Tal und Berg.
+  function analysiere(x, fenster = 40) {
+    const von = Math.max(x / c, zeit - fenster), bis = zeit, h = 0.02;
+    const leer = { perioden: [], aktiv: false };
+    if (bis - von < 0.3) return leer;
+    const u = [], t = [];
+    for (let s = von; s <= bis + 1e-9; s += h) { t.push(s); u.push(herdWert(s - x / c)); }
+    const D = 0.35, ext = [];
+    let richtung = 0, iMax = 0, iMin = 0, iExt = 0;
+    for (let i = 1; i < u.length; i++) {
+      if (richtung === 0) {
+        if (u[i] > u[iMax]) iMax = i;
+        if (u[i] < u[iMin]) iMin = i;
+        if (u[iMax] - u[i] >= D) { ext.push({ i: iMax, typ: 1 }); richtung = -1; iExt = i; }
+        else if (u[i] - u[iMin] >= D) { ext.push({ i: iMin, typ: -1 }); richtung = 1; iExt = i; }
+      } else if (richtung === 1) {
+        if (u[i] > u[iExt]) iExt = i;
+        else if (u[iExt] - u[i] >= D) { ext.push({ i: iExt, typ: 1 }); richtung = -1; iExt = i; }
+      } else {
+        if (u[i] < u[iExt]) iExt = i;
+        else if (u[i] - u[iExt] >= D) { ext.push({ i: iExt, typ: -1 }); richtung = 1; iExt = i; }
+      }
+    }
+    const auf = [];
+    for (let k = 0; k + 1 < ext.length; k++) {
+      if (ext[k].typ !== -1) continue;
+      const a = ext[k].i, b = ext[k + 1].i, mitte = (u[a] + u[b]) / 2;
+      for (let j = a + 1; j <= b; j++) {
+        if (u[j] >= mitte) { auf.push(t[j - 1] + h * (mitte - u[j - 1]) / ((u[j] - u[j - 1]) || 1)); break; }
+      }
+    }
+    const perioden = [];
+    for (let k = 1; k < auf.length; k++) perioden.push(auf[k] - auf[k - 1]);
+    const letzte = perioden[perioden.length - 1];
+    const aktiv = letzte !== undefined && zeit - auf[auf.length - 1] <= 1.5 * letzte + 0.3;
+    return { perioden, aktiv };
+  }
+  const schluss = (p, n) => p.slice(-n);
+  const mittel = l => l.reduce((a, b) => a + b, 0) / l.length;
+  const regelmaessig = (l, q) => l.length > 0 && Math.max(...l) / Math.min(...l) <= q;
+  function folge(a, bedingung) {          // wie viele der letzten Perioden erfüllen die Bedingung?
+    if (!a.aktiv) return 0;
+    let k = 0;
+    for (let i = a.perioden.length - 1; i >= 0 && bedingung(a.perioden[i]); i--) k++;
+    return k;
+  }
+  function takt(fenster) {                // Korrelation von A und B, null in Ruhe
+    const von = Math.max(0, zeit - fenster), a = [], b = [];
+    for (let s = von; s <= zeit + 1e-9; s += 0.02) { a.push(auslenkung(14, s)); b.push(auslenkung(28, s)); }
+    if (a.length < 20) return null;
+    const ma = mittel(a), mb = mittel(b);
+    let saa = 0, sbb = 0, sab = 0;
+    for (let i = 0; i < a.length; i++) { const da = a[i] - ma, db = b[i] - mb; saa += da * da; sbb += db * db; sab += da * db; }
+    const n = a.length;
+    if (Math.sqrt(saa / n) < 0.12 || Math.sqrt(sbb / n) < 0.12) return null;
+    return sab / Math.sqrt(saa * sbb);
+  }
+  const sek = v => zahl(v, v < 1 ? 2 : 1) + ' s';
+  const hertz = v => zahl(v, v < 1 ? 2 : 1) + ' Hz';
+
+  function taktMission(gleich) {
+    const b = analysiere(28);
+    const k = Math.min(3, folge(b, p => b.perioden.length && Math.abs(p / b.perioden[b.perioden.length - 1] - 1) <= 0.3));
+    const pb = schluss(b.perioden, 3);
+    const fenster = b.perioden.length >= 2 ? Math.max(2, Math.min(12, 2 * mittel(schluss(b.perioden, 2)))) : 4;
+    const r = takt(fenster);
+    const erfolg = k >= 3 && regelmaessig(pb, 1.35) && r !== null && (gleich ? r >= 0.75 : r <= -0.75);
+    return {
+      status: `Station B: ${k} von 3 gleichmäßigen Schwingungen`,
+      erfolg, T: erfolg ? mittel(pb) : null, takt: r,
+      lob: T1 => `Geschafft mit T ≈ ${sek(T1)}. Warum klappt es gerade mit dieser Periode?`
+    };
+  }
+
+  const MISSIONEN = [
+    {
+      titel: 'Langsames Schwanken',
+      text: 'Bringen Sie Station A zum langsamen Schwanken: drei Schwingungen hintereinander, jede mit einer Periode von mehr als 3 s.',
+      sterne: 1,
+      pruefe() {
+        const a = analysiere(14);
+        const k = Math.min(3, folge(a, p => p > 3 && p < 9));
+        const zuletzt = a.perioden.length ? ` · zuletzt T = ${sek(a.perioden[a.perioden.length - 1])}` : '';
+        const p3 = schluss(a.perioden, 3);
+        const erfolg = k >= 3 && regelmaessig(p3, 1.6);
+        return { status: `Station A: ${k} von 3 Schwingungen mit T > 3 s${zuletzt}`, erfolg, T: erfolg ? mittel(p3) : null,
+          lob: () => 'Geschafft. Station A schwankt langsam.' };
+      }
+    },
+    {
+      titel: 'Schnelles Rütteln',
+      text: 'Bringen Sie Station B zum schnellen Rütteln: fünf Schwingungen hintereinander, jede mit einer Frequenz von mindestens 2 Hz.',
+      sterne: 1,
+      pruefe() {
+        const b = analysiere(28, 20);
+        const k = Math.min(5, folge(b, p => p <= 0.51));
+        const zuletzt = b.perioden.length ? ` · zuletzt f = ${hertz(1 / b.perioden[b.perioden.length - 1])}` : '';
+        const erfolg = k >= 5;
+        return { status: `Station B: ${k} von 5 Schwingungen mit f ≥ 2 Hz${zuletzt}`, erfolg, T: erfolg ? mittel(schluss(b.perioden, 5)) : null,
+          lob: () => 'Geschafft. Station B rüttelt.' };
+      }
+    },
+    {
+      titel: 'Wellenlänge nach Maß',
+      text: 'Erzeugen Sie eine Welle mit der Wellenlänge λ = 7 km. Der Herd muss dafür mindestens drei gleichmäßige Schwingungen ausführen.',
+      sterne: 1,
+      pruefe() {
+        const h = analysiere(0, 30);
+        const p3 = schluss(h.perioden, 3);
+        const erfolg = h.aktiv && p3.length === 3 && p3.every(p => Math.abs(c * p - 7) <= 1.05) && Math.abs(c * mittel(p3) - 7) <= 0.7;
+        return { status: erfolg ? '' : 'Noch keine Welle mit λ = 7 km.', erfolg, T: erfolg ? mittel(p3) : null, knipsen: true,
+          lob: () => 'Geschafft. Die Momentaufnahme zeigt Ihre Welle. Messen Sie die Wellenlänge nach.' };
+      }
+    },
+    {
+      titel: 'Im Gleichtakt',
+      text: 'Station A und B sollen im Gleichtakt schwingen: Hebt sich der Boden bei A, hebt er sich im selben Moment auch bei B. Mindestens drei Schwingungen lang.',
+      zusatz: 'Zweiter Stern: eine Lösung mit einer anderen Periode.',
+      sterne: 2, takt: true,
+      pruefe: () => taktMission(true)
+    },
+    {
+      titel: 'Im Gegentakt',
+      text: 'Station A und B sollen im Gegentakt schwingen: Hebt sich der Boden bei A, senkt er sich im selben Moment bei B. Mindestens drei Schwingungen lang.',
+      zusatz: 'Zweiter Stern: eine Lösung mit einer anderen Periode.',
+      sterne: 2, takt: true,
+      pruefe: () => taktMission(false)
+    }
+  ];
+  const STERNE_GESAMT = MISSIONEN.reduce((s, m) => s + m.sterne, 0);
+  let mission = 0, pruefTakt = 0, erreicht = MISSIONEN.map(() => []);
+  try {
+    const alt = JSON.parse(sessionStorage.getItem('seismogramm-missionen') || 'null');
+    if (Array.isArray(alt) && alt.length === MISSIONEN.length) erreicht = alt.map(l => Array.isArray(l) ? l.filter(Number.isFinite) : []);
+  } catch { /* ohne Speicher weiter */ }
+  const speichern = () => { try { sessionStorage.setItem('seismogramm-missionen', JSON.stringify(erreicht)); } catch { /* egal */ } };
+  const sternText = (n, max) => '★'.repeat(n) + '☆'.repeat(max - n);
+  const sterneText = n => `${n} von ${STERNE_GESAMT} ${STERNE_GESAMT === 1 ? 'Stern' : 'Sternen'}`;
+
+  function missionsleiste() {
+    const nav = $('missionsleiste');
+    nav.replaceChildren();
+    MISSIONEN.forEach((m, j) => {
+      const b = document.createElement('button');
+      b.type = 'button';
+      const n = erreicht[j].length;
+      b.innerHTML = `${j + 1}${n ? ` <span class="sterne" aria-hidden="true">${'★'.repeat(n)}</span>` : ''}`;
+      b.setAttribute('aria-label', `Mission ${j + 1}: ${m.titel}, ${n} von ${m.sterne} ${m.sterne === 1 ? 'Stern' : 'Sternen'}`);
+      if (n >= m.sterne) b.classList.add('geschafft');
+      if (j === mission) b.setAttribute('aria-current', 'step');
+      b.addEventListener('click', () => zeigeMission(j));
+      nav.append(b);
+    });
+    const gesamt = erreicht.reduce((s, l) => s + l.length, 0);
+    $('sterneGesamt').textContent = sterneText(gesamt);
+  }
+
+  function zeigeMission(i) {
+    mission = i;
+    const m = MISSIONEN[i];
+    $('missionNr').textContent = `Mission ${i + 1} · ${sternText(erreicht[i].length, m.sterne)}`;
+    $('missionTitel').textContent = m.titel;
+    $('missionText').textContent = m.text;
+    $('missionZusatz').textContent = m.zusatz || '';
+    $('missionZusatz').hidden = !m.zusatz;
+    $('takt').hidden = !m.takt;
+    jubel = 0;
+    const n = erreicht[i].length;
+    $('missionRueck').className = 'rueckmeldung' + (n ? ' gut' : '');
+    $('missionRueck').textContent = n >= m.sterne
+      ? (m.takt ? `Alle Sterne dieser Mission: T ≈ ${erreicht[i].map(sek).join(' und ')}.` : 'Diese Mission ist geschafft.')
+      : n ? `Erster Stern mit T ≈ ${sek(erreicht[i][0])}. Jetzt mit einer anderen Periode.` : '';
+    $('missionWeiter').textContent = i < MISSIONEN.length - 1 ? `Weiter zu Mission ${i + 2}` : 'Zur geheimen Welle';
+    missionsleiste();
+    zuruecksetzen();
+  }
+  $('missionWeiter').addEventListener('click', () => {
+    if (mission < MISSIONEN.length - 1) zeigeMission(mission + 1);
+    else wechsle('spiel');
+  });
+
+  function missionAuswerten() {
+    if (!herdmodus()) return;
+    const m = MISSIONEN[mission];
+    const h = analysiere(0, 20);
+    const p2 = schluss(h.perioden, 2);
+    $('herdWerte').textContent = !h.aktiv || p2.length < 2
+      ? (h.aktiv || Math.abs(herdJetzt) > 0.05 || herdGefuehrt ? 'noch keine gleichmäßige Schwingung' : 'in Ruhe')
+      : regelmaessig(p2, 1.3) ? `T ≈ ${sek(mittel(p2))} · f ≈ ${hertz(1 / mittel(p2))}` : 'unregelmäßig';
+    const erg = m.pruefe();
+    $('missionStatus').textContent = erg.status;
+    if (m.takt) {
+      const r = erg.takt;
+      $('taktnadel').hidden = r === null;
+      if (r !== null) $('taktnadel').style.left = `${50 + 50 * Math.max(-1, Math.min(1, r))}%`;
+      $('taktText').textContent = r === null ? 'A oder B in Ruhe' : '';
+    }
+    if (!erg.erfolg) return;
+    const liste = erreicht[mission];
+    if (liste.length >= m.sterne) return;
+    if (liste.length && Math.abs(erg.T - liste[0]) / liste[0] <= 0.2) return;
+    liste.push(erg.T); speichern();
+    if (erg.knipsen) knipsen();
+    jubel = 1;
+    jubelText = liste.length === 2 ? '★★  Zweiter Stern!' : `★  Mission ${mission + 1} geschafft`;
+    $('missionRueck').className = 'rueckmeldung gut';
+    $('missionRueck').textContent = (liste.length === 2 ? 'Zweiter Stern! ' : '') + erg.lob(erg.T);
+    $('missionNr').textContent = `Mission ${mission + 1} · ${sternText(liste.length, m.sterne)}`;
+    missionsleiste();
+    if (erreicht.every((l, j) => l.length >= MISSIONEN[j].sterne)) {
+      $('missionRueck').textContent += ` Alle ${STERNE_GESAMT} Sterne gesammelt: Der Baum ist geschmückt. Frohe Feiertage!`;
+      jubel = 0; finale = 1;
+    }
+  }
 
   // Geheime Welle
   const PERIODEN = [0.5, 0.8, 1, 1.25, 1.5, 2, 2.5];
@@ -826,7 +1259,7 @@
   $('reglerC').addEventListener('input', e => { c = Number(e.target.value); erkundenWerte(); zuruecksetzen(); });
 
   // Reiter
-  const reiter = { auftraege: $('tabAuftraege'), spiel: $('tabSpiel'), erkunden: $('tabErkunden') };
+  const reiter = { auftraege: $('tabAuftraege'), missionen: $('tabMissionen'), spiel: $('tabSpiel'), erkunden: $('tabErkunden') };
   function wechsle(neu) {
     modus = neu;
     for (const [name, b] of Object.entries(reiter)) {
@@ -834,10 +1267,25 @@
       b.tabIndex = name === neu ? 0 : -1;
     }
     $('panelAuftraege').hidden = neu !== 'auftraege';
+    $('panelMissionen').hidden = neu !== 'missionen';
     $('panelSpiel').hidden = neu !== 'spiel';
     $('panelErkunden').hidden = neu !== 'erkunden';
-    verschiebbar = neu !== 'auftraege';
+    verschiebbar = neu === 'spiel' || neu === 'erkunden';
     streifenListe = null;
+    const herd = neu === 'missionen';
+    kette.el.classList.toggle('herdmodus', herd);
+    kette.el.tabIndex = herd ? 0 : -1;
+    kette.el.setAttribute('aria-label', herd
+      ? 'Teilchenkette mit den Stationen A bei 14 km und B bei 28 km. Auf und ab ziehen oder Pfeiltasten bewegen den Herd.'
+      : 'Teilchenkette vom Herd nach rechts bis 40 km, mit den Stationen A und B. Eine Welle läuft vom Herd nach rechts.');
+    $('schalterBerg').hidden = herd; $('schalterZeitlupe').hidden = herd;
+    if (herd) {
+      c = 3.5;
+      stationen = [{ name: 'A', x: 14, farbe: F.A }, { name: 'B', x: 28, farbe: F.B }];
+      streifenListe = [{ name: 'Herd', x: 0, farbe: F.herd, zusatz: '0 km' }, ...stationen];
+      zeigeMission(mission);
+      history.replaceState(null, '', '#missionen');
+    }
     if (neu === 'auftraege') zeigeAuftrag(auftrag);
     if (neu === 'spiel') { neueGeheimeWelle(); history.replaceState(null, '', '#spiel'); }
     if (neu === 'erkunden') {
@@ -862,7 +1310,17 @@
     const dt = vorher === null ? 0 : Math.min(0.1, (jetzt - vorher) / 1000);
     vorher = jetzt;
     if (blitz > 0) blitz = Math.max(0, blitz - dt / 0.35);
-    if (laeuft) {
+    if (jubel > 0) jubel = Math.max(0, jubel - dt / 3);
+    if (finale > 0) finale = Math.max(0, finale - dt / 8);
+    if (laeuft && herdmodus()) {
+      const alt = zeit, uAlt = herdJetzt;
+      zeit += dt;
+      herdJetzt = herdGefuehrt ? herdZiel : herdJetzt + (herdZiel - herdJetzt) * Math.min(1, dt / 0.08);
+      herdAufzeichnen(alt, zeit, uAlt, herdJetzt);
+      $('knips').disabled = false;
+      pruefTakt += dt;
+      if (pruefTakt >= 0.15) { pruefTakt = 0; missionAuswerten(); }
+    } else if (laeuft) {
       zeit += dt * ($('zeitlupe').checked ? 0.25 : 1);
       if (zeit >= DAUER) { zeit = DAUER; setzeLaeuft(false); }
       $('knips').disabled = false;
@@ -889,7 +1347,8 @@
 
   const h = location.hash.toLowerCase();
   const m = h.match(/^#auftrag([1-5])$/);
-  if (h === '#spiel') wechsle('spiel');
+  if (h === '#missionen') wechsle('missionen');
+  else if (h === '#spiel') wechsle('spiel');
   else if (h === '#erkunden') wechsle('erkunden');
   else { auftrag = m ? Number(m[1]) - 1 : 0; wechsle('auftraege'); }
   requestAnimationFrame(schritt);

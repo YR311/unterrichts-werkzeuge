@@ -378,7 +378,7 @@
       aufbau: () => [
         { typ: 'navi', name: 'Navi', hinter: 'hinter dem Navi', winkel: 90, regler: 'Navi drehen', min: 0, max: 180 },
         folie('Polbrille', 0, { brille: true, regler: 'Kopf des Fahrers neigen', min: -60, max: 60, hinterName: 'der Polbrille' }),
-        schirm('Auge')
+        { typ: 'schirm', name: 'Auge', auge: true }
       ],
       vorfuehrung: [{ i: 0, von: 90, bis: 0, dauer: 4 }],
       auftrag: 'Drehen Sie das Navi und neigen Sie den Kopf des Fahrers. Wann sieht er das Navi am besten, wann gar nicht?',
@@ -432,6 +432,13 @@
   // Zeichnen
   let breite = 0, hoehe = 0, pv = 1;
   const P = { x: -0.42, y: 0.30 };   // Projektion der Tiefe (zum Betrachter hin)
+  let blick = 35;                    // Winkel der Tiefenachse unter der Waagerechten, durch Ziehen schwenkbar
+  let grenzeSeite = 0;               // Unterkante der Seitenansicht im Bild
+  function setzeBlick(b) {
+    blick = Math.max(18, Math.min(56, b));
+    P.x = -0.52 * Math.cos(rad(blick)); P.y = 0.52 * Math.sin(rad(blick));
+  }
+  setzeBlick(blick);
 
   function groesse() {
     const r = bild.getBoundingClientRect();
@@ -511,7 +518,8 @@
     const W = breite, H = hoehe;
     g.setTransform(pv, 0, 0, pv, 0, 0);
     g.clearRect(0, 0, W, H);
-    const Hs = Math.round(H * 0.62);
+    const Hs = Math.round(H * 0.56);
+    grenzeSeite = Hs;
     g.fillStyle = '#f2f6f4'; g.fillRect(0, Hs, W, H - Hs);
     g.strokeStyle = '#dfe8e4'; g.lineWidth = 1;
     g.beginPath(); g.moveTo(0, Hs + .5); g.lineTo(W, Hs + .5); g.stroke();
@@ -562,6 +570,8 @@
 
     // Bauteile
     elemente.forEach((e, i) => bauteil(e, xs[i], y0, R, wege));
+    text('Modell: Welle stark vergrößert und verlangsamt', W - 10, 13, F.leise, 11.5, 600, 'right');
+    text('↔ waagerecht ziehen: Blick schwenken', 10, 13, F.leise, 11.5, 600, 'left');
 
     // Ausbreitungsrichtung
     if (opt.richtungen) {
@@ -572,17 +582,30 @@
 
     // Querschnitte
     const hq = H - Hs;
-    const rq = Math.max(16, Math.min(hq * 0.31, segW * 0.28, 54));
-    const cy = Hs + hq * 0.46;
+    const unten = opt.werte ? 54 : 39;
+    const rq = Math.max(16, Math.min((hq - 26 - unten) / 2, segW * 0.3, 58));
+    const cy = Hs + 26 + rq;
     text('Vom Schirm aus gesehen', 12, Hs + 14, F.leise, 12, 650, 'left');
+    let gestricheltGezeigt = false;
     for (const w of wege) {
       const cx = (xs[w.von] + xs[w.nach]) / 2;
       const folgend = elemente[w.nach];
-      querschnitt(cx, cy, rq, w, folgend.typ === 'folie' ? folgend : null, w.nach);
-      const beschriftung = elemente[w.von].hinter || '';
-      text(beschriftung, cx, cy + rq + 14, F.leise, 12, 600);
-      if (opt.werte && !w.aus) text(w.geheim ? '?' : prozent(w.I), cx, cy + rq + 29, F.leise, 12, 700);
+      if (querschnitt(cx, cy, rq, w, folgend.typ === 'folie' ? folgend : null, w.nach)) gestricheltGezeigt = true;
+      text(elemente[w.von].hinter || '', cx, cy + rq + 14, F.leise, 12, 600);
+      const zustand = w.aus || w.geheim || w.I <= 0 ? '' : w.unpol ? 'unpolarisiert' : 'linear polarisiert';
+      if (zustand) text(zustand, cx, cy + rq + 29, F.schwingung, 12, 650);
+      if (opt.werte && !w.aus) text(w.geheim ? '?' : prozent(w.I), cx, cy + rq + 44, F.leise, 12, 700);
     }
+    if (opt.richtungen && gestricheltGezeigt) {
+      g.font = '650 12px system-ui, -apple-system, "Segoe UI", sans-serif';
+      const hinweis = 'Durchlassrichtung der nächsten Folie';
+      const xt = W - 12 - g.measureText(hinweis).width;
+      g.save(); g.setLineDash([5, 4]); g.strokeStyle = F.durchlass; g.lineWidth = 2;
+      g.beginPath(); g.moveTo(xt - 30, Hs + 14); g.lineTo(xt - 8, Hs + 14); g.stroke(); g.restore();
+      text(hinweis, W - 12, Hs + 14, F.durchlass, 12, 650, 'right');
+    }
+    const letztes = elemente[n - 1];
+    if (letztes.typ === 'schirm' && letztes.auge) fahrerblick(xs[n - 1], cy, rq, helligkeitAmSchirm(wege), W);
 
     // Anzeige unter dem Bild
     const I = helligkeitAmSchirm(wege);
@@ -598,7 +621,7 @@
     g.save();
     g.globalAlpha = alpha;
     if (staebe) {
-      g.strokeStyle = farbe; g.lineWidth = 1; g.globalAlpha = alpha * 0.35;
+      g.strokeStyle = farbe; g.lineWidth = 1; g.globalAlpha = alpha * 0.45;
       g.beginPath();
       for (let x = xa; x <= xb; x += 9) {
         const s = amp * Math.sin(k * x - om * t);
@@ -711,6 +734,18 @@
       if (opt.werte && (!e.geheim || aufgeloest)) text(winkelText(e), x, y0 + R + 14, F.leise, 12, 600);
       return;
     }
+    if (e.typ === 'schirm' && e.auge) {
+      const a = R * 0.55, b = R * 0.3;
+      g.save();
+      g.beginPath(); g.moveTo(x - a, y0);
+      g.quadraticCurveTo(x, y0 - 2 * b, x + a, y0); g.quadraticCurveTo(x, y0 + 2 * b, x - a, y0); g.closePath();
+      g.fillStyle = '#fff'; g.fill(); g.strokeStyle = '#26302e'; g.lineWidth = 2; g.stroke();
+      g.beginPath(); g.arc(x, y0, b * 0.85, 0, 2 * Math.PI); g.fillStyle = '#5a8796'; g.fill();
+      g.beginPath(); g.arc(x, y0, b * 0.4, 0, 2 * Math.PI); g.fillStyle = '#162e2c'; g.fill();
+      g.restore();
+      text(e.name, x, oben, F.text, 13.5, 700);
+      return;
+    }
     if (e.typ === 'schirm') {
       const I = helligkeitAmSchirm(wege);
       const ecken = [[R, R * 0.8], [R, -R * 0.8], [-R, -R * 0.8], [-R, R * 0.8]].map(([u, v]) => proj(x, y0, u, v));
@@ -721,27 +756,95 @@
     }
   }
 
+  function rundesRechteck(x, y, b, h, r) {
+    g.beginPath();
+    if (g.roundRect) g.roundRect(x, y, b, h, r); else g.rect(x, y, b, h);
+  }
+
+  // Gerät von vorn, vom Schirm aus gesehen; die lange Seite zeigt in Richtung dreh
+  function geraetUmriss(cx, cy, l, s, dreh) {
+    g.save(); g.translate(cx, cy); g.rotate(-rad(dreh));
+    rundesRechteck(-s, -l, 2 * s, 2 * l, s * 0.2);
+    g.fillStyle = 'rgba(38, 48, 46, 0.05)'; g.fill();
+    g.strokeStyle = 'rgba(38, 48, 46, 0.38)'; g.lineWidth = 1.6; g.stroke();
+    g.restore();
+  }
+
+  // Was der Fahrer durch die Polbrille vom Navi sieht
+  function fahrerblick(x, cy, r, I, W) {
+    const navi = elemente.find(e => e.typ === 'navi');
+    if (!navi) return;
+    const l = r * 0.95, s = r * 0.58;
+    const cx = Math.min(x, W - l - 8);
+    g.save(); g.translate(cx, cy); g.rotate(-rad(navi.winkel));
+    rundesRechteck(-s, -l, 2 * s, 2 * l, s * 0.18);
+    g.fillStyle = '#26302e'; g.fill();
+    g.save();
+    rundesRechteck(-s + 4, -l + 4, 2 * s - 8, 2 * l - 8, s * 0.1); g.clip();
+    g.fillStyle = '#eef3e6'; g.fillRect(-s, -l, 2 * s, 2 * l);
+    g.strokeStyle = '#cdd5c9'; g.lineWidth = 3;
+    g.beginPath();
+    g.moveTo(-s, -l * 0.3); g.lineTo(s, -l * 0.3);
+    g.moveTo(s * 0.25, -l); g.lineTo(s * 0.25, l);
+    g.moveTo(-s, l * 0.35); g.lineTo(s, -l * 0.05);
+    g.stroke();
+    g.strokeStyle = '#2f7de1'; g.lineWidth = 3.5; g.lineJoin = 'round'; g.lineCap = 'round';
+    g.beginPath(); g.moveTo(-s * 0.45, l * 0.8); g.lineTo(-s * 0.45, -l * 0.3); g.lineTo(s * 0.25, -l * 0.3); g.lineTo(s * 0.25, -l * 0.85); g.stroke();
+    g.fillStyle = '#d94a2b';
+    g.beginPath(); g.moveTo(-s * 0.45, l * 0.52); g.lineTo(-s * 0.45 - 6, l * 0.52 + 11); g.lineTo(-s * 0.45 + 6, l * 0.52 + 11); g.closePath(); g.fill();
+    const dunkel = lichtAn ? 1 - Math.sqrt(Math.max(0, I)) : 1;
+    g.fillStyle = `rgba(14, 18, 17, ${dunkel})`; g.fillRect(-s, -l, 2 * s, 2 * l);
+    g.restore();
+    g.restore();
+    const ty = cy + Math.max(l, r) + 14;
+    text('So sieht der Fahrer', cx, ty, F.text, 12, 700);
+    text('das Navi', cx, ty + 15, F.text, 12, 700);
+  }
+
+  function etikett(t, x, y, farbe) {
+    g.font = '650 12px system-ui, -apple-system, "Segoe UI", sans-serif';
+    const b = g.measureText(t).width + 10;
+    g.fillStyle = 'rgba(255, 255, 255, 0.92)'; g.fillRect(x - b / 2, y - 9, b, 18);
+    text(t, x, y, farbe, 12, 650);
+  }
+
+  // Kreis: Schwingungsrichtung zwischen zwei Bauteilen, vom Schirm aus gesehen.
+  // Gibt true zurück, wenn die Durchlassrichtung der nächsten Folie gezeichnet wurde.
   function querschnitt(cx, cy, r, w, folgeFolie, folgeIndex) {
     g.save();
     g.beginPath(); g.arc(cx, cy, r, 0, 2 * Math.PI);
     g.fillStyle = '#fff'; g.fill();
     g.strokeStyle = '#c3d1cc'; g.lineWidth = 1.2; g.stroke();
-    g.strokeStyle = '#e6ece9'; g.lineWidth = 1;
+    g.strokeStyle = '#edf2f0'; g.lineWidth = 1;
     g.beginPath(); g.moveTo(cx - r, cy); g.lineTo(cx + r, cy); g.moveTo(cx, cy - r); g.lineTo(cx, cy + r); g.stroke();
     g.restore();
     const L = r * 0.82;
     const richtung = wi => [-Math.sin(rad(wi)), -Math.cos(rad(wi))];
+    const linie = (wi, farbe) => {
+      const [fx, fy] = richtung(wi);
+      g.save(); g.setLineDash([5, 5]); g.strokeStyle = farbe; g.lineWidth = 2;
+      g.beginPath(); g.moveTo(cx - fx * r, cy - fy * r); g.lineTo(cx + fx * r, cy + fy * r); g.stroke(); g.restore();
+    };
 
-    if (w.aus) { text('aus', cx, cy, F.leise, 12, 650); return; }
+    // Umriss des Geräts, von dem das Licht kommt
+    const quelle = elemente[w.von];
+    if (quelle.typ === 'display' || quelle.typ === 'navi') geraetUmriss(cx, cy, r * 0.8, r * 0.5, quelle.typ === 'navi' ? quelle.winkel : 0);
+
+    // Durchlassrichtung der nächsten Folie, immer gestrichelt
+    const folieSichtbar = !!folgeFolie && folgeFolie.aktiv !== false && !(folgeFolie.geheim && !aufgeloest);
+    if (folieSichtbar) linie(folgeFolie.winkel, F.durchlass);
+    else if (folgeFolie && folgeFolie.geheim && !aufgeloest && modus === 'spiel' && tipp !== null && tippZiel === folgeIndex) linie(tipp, F.geheim);
+
+    if (w.aus) { etikett('aus', cx, cy, F.leise); return folieSichtbar; }
     if (w.geheim) {
       text('?', cx, cy, F.geheim, 26, 800);
       if (modus === 'spiel' && tipp !== null && elemente[tippZiel] && elemente[tippZiel].typ === 'display') {
         const [dx, dy] = richtung(tipp);
         doppelpfeil(cx - dx * L, cy - dy * L, cx + dx * L, cy + dy * L, F.geheim, 2.5, 8, true);
       }
-      return;
+      return folieSichtbar;
     }
-    if (w.I <= 0) { text('kein Licht', cx, cy, F.leise, 12, 650); }
+    if (w.I <= 0) { etikett('kein Licht', cx, cy, F.leise); }
     else if (w.unpol) {
       for (let a = 0; a < 180; a += 30) {
         const [dx, dy] = richtung(a);
@@ -753,28 +856,24 @@
       doppelpfeil(cx - dx * a, cy - dy * a, cx + dx * a, cy + dy * a, F.schwingung, 3.2, 8);
     }
 
-    // Zerlegung vor einer Folie
-    if (opt.zerlegung && folgeFolie && folgeFolie.aktiv !== false && !(folgeFolie.geheim && !aufgeloest) && w.I > 0) {
+    // Zerlegung vor einer Folie: Anteil parallel kommt durch, Anteil senkrecht wird verschluckt
+    if (opt.zerlegung && folieSichtbar && !w.unpol && w.I > 0) {
       const [fx, fy] = richtung(folgeFolie.winkel);
-      g.save(); g.setLineDash([5, 5]); g.strokeStyle = F.durchlass; g.lineWidth = 1.8;
-      g.beginPath(); g.moveTo(cx - fx * r, cy - fy * r); g.lineTo(cx + fx * r, cy + fy * r); g.stroke(); g.restore();
-      if (!w.unpol) {
-        const a = L * Math.sqrt(w.I);
-        const d = rad(w.w - folgeFolie.winkel);
-        const par = a * Math.cos(d), senk = a * Math.sin(d);
-        const [sx, sy] = richtung(folgeFolie.winkel + 90);
-        // Anteile vom Mittelpunkt aus zur Pfeilspitze
-        const [dx, dy] = richtung(w.w);
-        const spitzeX = cx + dx * a, spitzeY = cy + dy * a;
-        const px = cx + fx * par, py = cy + fy * par;
-        if (Math.abs(par) > 2) einfachpfeil(cx, cy, px, py, F.durchlass, 3, 8);
-        if (Math.abs(senk) > 2) {
-          g.save(); g.setLineDash([3, 4]); g.strokeStyle = F.verschluckt; g.lineWidth = 1.4;
-          g.beginPath(); g.moveTo(px, py); g.lineTo(spitzeX, spitzeY); g.stroke(); g.restore();
-          einfachpfeil(cx, cy, cx + sx * senk, cy + sy * senk, F.verschluckt, 2, 7, true);
-        }
+      const a = L * Math.sqrt(w.I);
+      const d = rad(w.w - folgeFolie.winkel);
+      const par = a * Math.cos(d), senk = a * Math.sin(d);
+      const [sx, sy] = richtung(folgeFolie.winkel + 90);
+      const [dx, dy] = richtung(w.w);
+      const spitzeX = cx + dx * a, spitzeY = cy + dy * a;
+      const px = cx + fx * par, py = cy + fy * par;
+      if (Math.abs(par) > 2) einfachpfeil(cx, cy, px, py, F.durchlass, 3, 8);
+      if (Math.abs(senk) > 2) {
+        g.save(); g.setLineDash([3, 4]); g.strokeStyle = F.verschluckt; g.lineWidth = 1.4;
+        g.beginPath(); g.moveTo(px, py); g.lineTo(spitzeX, spitzeY); g.stroke(); g.restore();
+        einfachpfeil(cx, cy, cx + sx * senk, cy + sy * senk, F.verschluckt, 2, 7, true);
       }
     }
+    return folieSichtbar;
   }
 
   // Regler unter dem Bild
@@ -1090,6 +1189,24 @@
     zeichne();
     requestAnimationFrame(schritt);
   }
+
+  // Seitenansicht schwenken: waagerecht ziehen ändert den Blickwinkel
+  let zug = null;
+  bild.addEventListener('pointerdown', ev => {
+    const r = bild.getBoundingClientRect();
+    if (ev.clientY - r.top > grenzeSeite) return;
+    zug = { x: ev.clientX, b: blick };
+    bild.setPointerCapture(ev.pointerId);
+  });
+  bild.addEventListener('pointermove', ev => {
+    const r = bild.getBoundingClientRect();
+    if (zug) setzeBlick(zug.b - (ev.clientX - zug.x) * 0.15);
+    bild.style.cursor = zug ? 'grabbing' : ev.clientY - r.top <= grenzeSeite ? 'grab' : 'default';
+  });
+  const zugEnde = () => { zug = null; };
+  bild.addEventListener('pointerup', zugEnde);
+  bild.addEventListener('pointercancel', zugEnde);
+  bild.addEventListener('dblclick', () => setzeBlick(35));
 
   new ResizeObserver(groesse).observe(bild);
   groesse();

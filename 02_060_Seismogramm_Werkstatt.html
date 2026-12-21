@@ -1046,13 +1046,13 @@
 
   function taktMission(gleich) {
     const b = analysiere(28);
-    const k = Math.min(3, folge(b, p => b.perioden.length && Math.abs(p / b.perioden[b.perioden.length - 1] - 1) <= 0.3));
-    const pb = schluss(b.perioden, 3);
+    const k = Math.min(2, folge(b, p => b.perioden.length && Math.abs(p / b.perioden[b.perioden.length - 1] - 1) <= 0.35));
+    const pb = schluss(b.perioden, 2);
     const fenster = b.perioden.length >= 2 ? Math.max(2, Math.min(12, 2 * mittel(schluss(b.perioden, 2)))) : 4;
     const r = takt(fenster);
-    const erfolg = k >= 3 && regelmaessig(pb, 1.35) && r !== null && (gleich ? r >= 0.75 : r <= -0.75);
+    const erfolg = k >= 2 && regelmaessig(pb, 1.5) && r !== null && (gleich ? r >= 0.5 : r <= -0.5);
     return {
-      status: `Station B: ${k} von 3 gleichmäßigen Schwingungen`,
+      status: `Station B: ${k} von 2 gleichmäßigen Schwingungen`,
       erfolg, T: erfolg ? mittel(pb) : null, takt: r,
       lob: T1 => `Geschafft mit T ≈ ${sek(T1)}. Warum klappt es gerade mit dieser Periode?`
     };
@@ -1061,53 +1061,53 @@
   const MISSIONEN = [
     {
       titel: 'Langsames Schwanken',
-      text: 'Bringen Sie Station A zum langsamen Schwanken: drei Schwingungen hintereinander, jede mit einer Periode von mehr als 3 s.',
+      text: 'Bringen Sie Station A zum langsamen Schwanken: zwei Schwingungen hintereinander, jede mit einer Periode von mehr als 2,5 s.',
       sterne: 1,
       pruefe() {
         const a = analysiere(14);
-        const k = Math.min(3, folge(a, p => p > 3 && p < 9));
+        const k = Math.min(2, folge(a, p => p > 2.5 && p < 10));
         const zuletzt = a.perioden.length ? ` · zuletzt T = ${sek(a.perioden[a.perioden.length - 1])}` : '';
-        const p3 = schluss(a.perioden, 3);
-        const erfolg = k >= 3 && regelmaessig(p3, 1.6);
-        return { status: `Station A: ${k} von 3 Schwingungen mit T > 3 s${zuletzt}`, erfolg, T: erfolg ? mittel(p3) : null,
+        const p3 = schluss(a.perioden, 2);
+        const erfolg = k >= 2 && regelmaessig(p3, 1.8);
+        return { status: `Station A: ${k} von 2 Schwingungen mit T > 2,5 s${zuletzt}`, erfolg, T: erfolg ? mittel(p3) : null,
           lob: () => 'Geschafft. Station A schwankt langsam.' };
       }
     },
     {
       titel: 'Schnelles Rütteln',
-      text: 'Bringen Sie Station B zum schnellen Rütteln: fünf Schwingungen hintereinander, jede mit einer Frequenz von mindestens 2 Hz.',
+      text: 'Bringen Sie Station B zum schnellen Rütteln: vier Schwingungen hintereinander, jede mit einer Frequenz von mindestens 1,5 Hz.',
       sterne: 1,
       pruefe() {
         const b = analysiere(28, 20);
-        const k = Math.min(5, folge(b, p => p <= 0.51));
+        const k = Math.min(4, folge(b, p => p <= 0.67));
         const zuletzt = b.perioden.length ? ` · zuletzt f = ${hertz(1 / b.perioden[b.perioden.length - 1])}` : '';
-        const erfolg = k >= 5;
-        return { status: `Station B: ${k} von 5 Schwingungen mit f ≥ 2 Hz${zuletzt}`, erfolg, T: erfolg ? mittel(schluss(b.perioden, 5)) : null,
+        const erfolg = k >= 4;
+        return { status: `Station B: ${k} von 4 Schwingungen mit f ≥ 1,5 Hz${zuletzt}`, erfolg, T: erfolg ? mittel(schluss(b.perioden, 4)) : null,
           lob: () => 'Geschafft. Station B rüttelt.' };
       }
     },
     {
       titel: 'Wellenlänge nach Maß',
-      text: 'Erzeugen Sie eine Welle mit der Wellenlänge λ = 7 km. Der Herd muss dafür mindestens drei gleichmäßige Schwingungen ausführen.',
+      text: 'Erzeugen Sie eine Welle mit der Wellenlänge λ = 7 km. Der Herd muss dafür mindestens zwei gleichmäßige Schwingungen ausführen.',
       sterne: 1,
       pruefe() {
         const h = analysiere(0, 30);
-        const p3 = schluss(h.perioden, 3);
-        const erfolg = h.aktiv && p3.length === 3 && p3.every(p => Math.abs(c * p - 7) <= 1.05) && Math.abs(c * mittel(p3) - 7) <= 0.7;
+        const p3 = schluss(h.perioden, 2);
+        const erfolg = h.aktiv && p3.length === 2 && p3.every(p => Math.abs(c * p - 7) <= 1.4) && Math.abs(c * mittel(p3) - 7) <= 1.05;
         return { status: erfolg ? '' : 'Noch keine Welle mit λ = 7 km.', erfolg, T: erfolg ? mittel(p3) : null, knipsen: true,
           lob: () => 'Geschafft. Die Momentaufnahme zeigt Ihre Welle. Messen Sie die Wellenlänge nach.' };
       }
     },
     {
       titel: 'Im Gleichtakt',
-      text: 'Station A und B sollen im Gleichtakt schwingen: Hebt sich der Boden bei A, hebt er sich im selben Moment auch bei B. Mindestens drei Schwingungen lang.',
+      text: 'Station A und B sollen im Gleichtakt schwingen: Hebt sich der Boden bei A, hebt er sich im selben Moment auch bei B. Mindestens zwei Schwingungen lang.',
       zusatz: 'Zweiter Stern: eine Lösung mit einer anderen Periode.',
       sterne: 2, takt: true,
       pruefe: () => taktMission(true)
     },
     {
       titel: 'Im Gegentakt',
-      text: 'Station A und B sollen im Gegentakt schwingen: Hebt sich der Boden bei A, senkt er sich im selben Moment bei B. Mindestens drei Schwingungen lang.',
+      text: 'Station A und B sollen im Gegentakt schwingen: Hebt sich der Boden bei A, senkt er sich im selben Moment bei B. Mindestens zwei Schwingungen lang.',
       zusatz: 'Zweiter Stern: eine Lösung mit einer anderen Periode.',
       sterne: 2, takt: true,
       pruefe: () => taktMission(false)
